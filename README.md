@@ -34,3 +34,14 @@ Build `npm ci`, start `npm start`, health check `/healthz`. Add the env vars / s
 **Storage caveat:** the free plan has no persistent disk. `data/data.json` is re-seeded from
 `FAMILY_DATA_JSON` / `family-data.json` on every restart, redeploy and wake-up after idling, so edits made in
 the app are lost then. Download a backup at `/api/export` (while signed in) and paste it into the secret to keep them.
+
+## Add a new school week (ukeplan)
+
+Each week is one JSON file in `data/school-import/weekNN-YYYY.json` (private, gitignored), with the PDF next to it.
+
+1. `scripts/prepare-school-pdf.sh plan.pdf week45-2026` — copies the PDF, renders pages, makes a JSON from last week.
+2. Edit the JSON (weekStart, 7A lessons, groups, events, reminders, homework). Keep words short, use icons.
+3. Start the app locally (`PORT=3917 npm start`), then `PORT=3917 scripts/apply-school-plan.sh week45-2026.json jamie`.
+4. `scripts/push-render-data.sh` — copies the data to Render and redeploys.
+
+Before step 3, check `/api/export` on the live app has no in-app edits that the local data lacks (the redeploy replaces them).
