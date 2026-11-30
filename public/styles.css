@@ -424,8 +424,9 @@ input[type=color]{padding:2px;width:44px;height:38px;cursor:pointer}
     gap:16px 32px;
   }
   body[data-tab="home"] #view > .dinner-photo{
-    grid-row:span 4;
-    min-height:380px;
+    grid-row:span 3;
+    min-height:280px;
+    max-height:calc(100dvh - var(--tabbar-h) - 160px);
   }
   body[data-tab="meals"] #view{grid-template-columns:1fr 1fr 1fr}
   body[data-tab="settings"] #view,
