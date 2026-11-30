@@ -96,14 +96,14 @@ function closeMore() {
   if (m) m.hidden = true;
   if (b) b.setAttribute('aria-expanded', 'false');
 }
-async function applyWideLayout() {
+function applyWideLayout() {
   const wide = window.innerWidth >= 768;
   document.documentElement.classList.toggle('wide', wide);
 }
 window.addEventListener('resize', applyWideLayout);
 applyWideLayout();
 
-function render() {
+async function render() {
   applyWideLayout();
   document.querySelectorAll('#tabs button, #moreMenu [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   document.body.dataset.tab = tab;
