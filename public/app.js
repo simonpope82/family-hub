@@ -85,7 +85,7 @@ async function render() {
 }
 document.addEventListener('click', e => {
   const btn = e.target.closest('[data-tab]');
-  if (btn && btn.dataset.tab && (btn.closest('#tabs') || btn.closest('#moreMenu') || btn.classList.contains('brand'))) {
+  if (btn && btn.dataset.tab) {
     e.preventDefault();
     tab = btn.dataset.tab;
     location.hash = tab;

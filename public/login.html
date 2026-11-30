@@ -40,5 +40,10 @@ document.getElementById('f').onsubmit = async e => {
   else { const j = await r.json().catch(() => ({})); document.getElementById('err').textContent = j.error || 'Wrong password'; }
 };
 </script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js?v=20261130c').catch(function () {});
+}
+</script>
 </body>
 </html>

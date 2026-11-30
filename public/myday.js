@@ -1,3 +1,5 @@
+/* Family embed: keep My Day names off the Family page's global scope so app.js can load. */
+(function () {
 'use strict';
 
 const svg = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
@@ -820,3 +822,5 @@ window.mountMyDay = function (container) {
   });
   mounted = true;
 };
+
+})();

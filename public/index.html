@@ -13,8 +13,8 @@
 <link rel="icon" href="/favicon.png">
 
 <title>Familie</title>
-<link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/myday.css">
+<link rel="stylesheet" href="/styles.css?v=20261130c">
+<link rel="stylesheet" href="/myday.css?v=20261130c">
 </head>
 <body>
 <header class="top">
@@ -43,9 +43,14 @@
   <button data-tab="meals"><span class="tab-ico" aria-hidden="true">🍽️</span><span>Mat</span></button>
   <button data-tab="myday"><span class="tab-ico" aria-hidden="true">🔒</span><span>Min dag</span></button>
 </nav>
-<script src="/avatar.js"></script>
-<script src="/shared/categories.js"></script>
-<script src="/myday.js"></script>
-<script src="/app.js"></script>
+<script src="/avatar.js?v=20261130c"></script>
+<script src="/shared/categories.js?v=20261130c"></script>
+<script src="/myday.js?v=20261130c"></script>
+<script src="/app.js?v=20261130c"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js?v=20261130c').catch(function () {});
+}
+</script>
 </body>
 </html>

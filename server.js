@@ -725,7 +725,7 @@ async function mydayProxy(req, res, url) {
 
 
 // Files anyone may load (login page, PWA manifest, icons)
-const PUBLIC_PATHS = new Set(['/login', '/login.html', '/manifest.webmanifest', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/favicon.png', '/favicon.ico']);
+const PUBLIC_PATHS = new Set(['/login', '/login.html', '/manifest.webmanifest', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/favicon.png', '/favicon.ico', '/sw.js']);
 
 // ---------- HTTP ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -831,7 +831,7 @@ const server = http.createServer(async (req, res) => {
       return res.end('{"ok":true}');
     }
     if (pth === '/logout' || pth === '/api/logout') { res.writeHead(302, { Location: '/login', 'Set-Cookie': [cookieHeader(req, '', 0), mydayCookieHeader(req, '', 0)] }); return res.end(); }
-    if (!PUBLIC_PATHS.has(pth) && !pth.startsWith('/icons/') && !isAuthed(req)) {
+    if (!PUBLIC_PATHS.has(pth) && !pth.startsWith('/icons/') && !pth.startsWith('/fonts/') && !isAuthed(req)) {
       if (pth.startsWith('/api/')) return send(res, 401, { error: 'Not signed in' });
       if (/\.(js|css|json|png|ico|svg)$/.test(pth)) return send(res, 401, 'Not signed in', 'text/plain');
       res.writeHead(302, { Location: '/login?next=' + encodeURIComponent(pth + url.search), 'Cache-Control': 'no-store' }); return res.end();
