@@ -14,6 +14,8 @@ const UA = 'FamilyHub/1.0 (https://family-pope.onrender.com)';
 const HOSTS = [
   { origin: 'https://mypages-api01.verisure.com', appAuth: 'MyPages_Login', appGql: 'MyPages_Main', gqlPath: '/graphql/mypages', tokenMethod: 'POST' },
   { origin: 'https://mypages-api02.verisure.com', appAuth: 'MyPages_Login', appGql: 'MyPages_Main', gqlPath: '/graphql/mypages', tokenMethod: 'POST' },
+  { origin: 'https://m-api01.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'POST' },
+  { origin: 'https://m-api02.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'POST' },
   { origin: 'https://automation01.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'GET' },
   { origin: 'https://automation02.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'GET' },
 ];
@@ -62,8 +64,6 @@ const Q_DOORS = 'query DoorWindow($giid: String!) { installation(giid: $giid) { 
 const Q_LOCKS = 'query SmartLock($giid: String!) { installation(giid: $giid) { smartLocks { lockStatus doorState eventTime device { deviceLabel area } } } }';
 const Q_PLUGS = 'query SmartPlug($giid: String!) { installation(giid: $giid) { smartplugs { device { deviceLabel area } currentState icon } } }';
 
-const SESSION_COOKIE_NAMES = /^(vid|vs-refresh|vs-access|vs-trust|vs-stepup)/i;
-
 let cache = null;
 let mem = {
   cookies: {},
@@ -102,16 +102,57 @@ function logInfo(msg) {
   console.log('verisure:', msg);
 }
 
+function setCookieLines(res) {
+  if (!res || !res.headers) return [];
+  if (typeof res.headers.getSetCookie === 'function') {
+    const lines = res.headers.getSetCookie();
+    if (Array.isArray(lines) && lines.length) return lines;
+  }
+  if (typeof res.headers.raw === 'function') {
+    const raw = res.headers.raw();
+    if (raw && raw['set-cookie']) return [].concat(raw['set-cookie']);
+  }
+  const single = typeof res.headers.get === 'function' ? res.headers.get('set-cookie') : null;
+  return single ? [single] : [];
+}
+
 function parseCookies(res, into) {
+  // Keep the full jar (python-verisure does this). Filtering to vs-* names
+  // drops load-balancer stickiness cookies, which can make verify hit a
+  // different backend than the one that issued the SMS.
   const out = Object.assign({}, into || {});
-  const raw = typeof res.headers.getSetCookie === 'function'
-    ? res.headers.getSetCookie()
-    : (res.headers.get('set-cookie') ? [res.headers.get('set-cookie')] : []);
-  for (const line of raw) {
-    const m = String(line || '').match(/^([^=\s]+)=([^;]*)/);
-    if (m && SESSION_COOKIE_NAMES.test(m[1])) out[m[1]] = m[2];
+  for (const line of setCookieLines(res)) {
+    const m = String(line || '').match(/^([^="\s]+)=([^;]*)/);
+    if (!m) continue;
+    const name = m[1];
+    let value = m[2];
+    if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) value = value.slice(1, -1);
+    const lower = String(line).toLowerCase();
+    const cleared = value === '' || /;\s*max-age=0\b/.test(lower) || /expires=thu, 01 jan 1970/i.test(line);
+    if (cleared) delete out[name];
+    else out[name] = value;
   }
   return out;
+}
+
+function cookieNames(jar) {
+  return Object.keys(jar || {}).sort().join(',') || '(none)';
+}
+
+function hasStepUp(jar) {
+  return Object.keys(jar || {}).some((k) => /stepup|step-up/i.test(k));
+}
+
+function adoptStepUpToken(body) {
+  if (!body || typeof body !== 'object') return;
+  const token = body.stepUpToken || body.stepupToken || (typeof body.stepUp === 'string' ? body.stepUp : '');
+  if (!token || typeof token !== 'string') return;
+  if (hasStepUp(mem.cookies)) return;
+  mem.cookies['vs-stepup'] = token;
+}
+
+function hostFromOrigin(origin) {
+  return HOSTS.find((h) => h.origin === origin) || null;
 }
 
 function cookieHeader(jar, filter) {
@@ -148,6 +189,7 @@ function savePersisted() {
     cookies: mem.cookies,
     giid: mem.giid,
     host: mem.host,
+    pendingMfa: !!mem.pendingMfa,
     savedAt: new Date().toISOString(),
   };
   try {
@@ -228,6 +270,10 @@ async function tryHosts(fn) {
       return result;
     } catch (err) {
       lastErr = err;
+      if (err && err.noFailover) {
+        mem.host = host.origin;
+        throw err;
+      }
       const msg = String(err && err.message || err);
       const creds = /AUT_00001|ACC_00002|AUT_00021|tooManyStepUpTokens|Username\/password/i.test(msg);
       if (creds) throw err;
@@ -315,7 +361,8 @@ async function loginStep(host, withTrust) {
   mem.cookies = parseCookies(res, mem.cookies);
   if (status >= 400) throw new Error(safeApiError(text, status, 'login'));
   const body = jsonOrNull(text) || {};
-  const needsMfa = /stepUpToken/i.test(text) || body.stepUpToken || body.stepUp;
+  adoptStepUpToken(body);
+  const needsMfa = /stepUpToken/i.test(text) || body.stepUpToken || body.stepUp || hasStepUp(mem.cookies);
   return { needsMfa: !!needsMfa, body };
 }
 
@@ -394,21 +441,42 @@ async function ensureSession() {
   }
 }
 
+function restorePendingMfa() {
+  if (mem.host && Object.keys(mem.cookies).length) return true;
+  const stored = loadPersisted();
+  if (!stored) return false;
+  if (stored.cookies) mem.cookies = Object.assign({}, stored.cookies, mem.cookies);
+  if (stored.host && !mem.host) mem.host = stored.host;
+  if (stored.giid && !mem.giid) mem.giid = stored.giid;
+  if (stored.pendingMfa) mem.pendingMfa = true;
+  return !!(mem.host && Object.keys(mem.cookies).length);
+}
+
 async function startMfa() {
   if (!isConfigured()) throw Object.assign(new Error('Verisure is not configured'), { status: 503 });
+  // Fresh login for a new code. Do not mix a previous jar into this step-up.
   mem.pendingMfa = false;
+  mem.cookies = {};
+  mem.host = null;
+  let via = null;
+  let already = false;
   await tryHosts(async (host) => {
     const step = await loginStep(host, false);
     if (!step.needsMfa) {
       // Already trusted or MFA is off; still try to finish session.
       await pickInstallation(host);
+      mem.pendingMfa = false;
       savePersisted();
+      already = true;
       return { already: true };
     }
+    // The SMS is bound to this host's step-up cookie. Do not fail over after this.
+    mem.host = host.origin;
     let sent = false;
+    let lastMfaErr = '';
     for (const type of ['phone', 'email']) {
       try {
-        const { res, status } = await http(host, `/auth/mfa?type=${type}`, {
+        const { res, text, status } = await http(host, `/auth/mfa?type=${type}`, {
           headers: {
             APPLICATION_ID: host.appAuth,
             Cookie: cookieHeader(mem.cookies),
@@ -416,53 +484,87 @@ async function startMfa() {
           body: '',
         });
         mem.cookies = parseCookies(res, mem.cookies);
-        if (status < 400) { sent = true; break; }
-      } catch { /* try next type */ }
+        if (status < 400) { sent = true; via = type; break; }
+        lastMfaErr = safeApiError(text, status, 'mfa-request');
+        logInfo(lastMfaErr + ' type=' + type);
+      } catch (err) {
+        lastMfaErr = String(err && err.message || err);
+        logInfo('mfa-request failed type=' + type + ' ' + lastMfaErr);
+      }
     }
-    if (!sent) throw new Error('Could not send the SMS code');
+    if (!sent) {
+      const err = new Error(lastMfaErr || 'Could not send the SMS code');
+      err.noFailover = true;
+      err.status = 502;
+      throw err;
+    }
     mem.pendingMfa = true;
-    return { sent: true };
+    mem.host = host.origin;
+    savePersisted();
+    logInfo('mfa start host=' + host.origin + ' via=' + via + ' cookies=' + cookieNames(mem.cookies) + ' stepup=' + hasStepUp(mem.cookies));
+    return { sent: true, via };
   });
-  return { ok: true, message: 'A 6-character code was sent by SMS (or email). Call verify next.' };
+  if (already) {
+    return { ok: true, already: true, host: mem.host, message: 'Already signed in. No code needed.' };
+  }
+  return { ok: true, host: mem.host, via, message: 'A 6-character code was sent by SMS (or email). Call verify next.' };
 }
 
 async function verifyMfa(code) {
   if (!isConfigured()) throw Object.assign(new Error('Verisure is not configured'), { status: 503 });
+  // Same format as python-verisure validate_mfa: JSON {"token": "<6 chars>"}.
+  // Trim only; do not change case. The code is not logged.
   const token = String(code || '').trim();
   if (!/^[A-Za-z0-9]{6}$/.test(token)) throw Object.assign(new Error('The code must be 6 characters'), { status: 400 });
-  await tryHosts(async (host) => {
-    const { res, text, status } = await http(host, '/auth/mfa/validate', {
-      headers: {
-        APPLICATION_ID: host.appAuth,
-        'Content-Type': 'application/json',
-        Cookie: cookieHeader(mem.cookies),
-      },
-      body: JSON.stringify({ token }),
-    });
-    mem.cookies = parseCookies(res, mem.cookies);
-    if (status >= 400) throw new Error('Wrong or expired code');
-    void text;
-    const trust = await http(host, '/auth/trust', {
-      headers: {
-        APPLICATION_ID: host.appAuth,
-        Accept: 'application/json',
-        Cookie: cookieHeader(mem.cookies),
-      },
-      body: '',
-    });
-    mem.cookies = parseCookies(trust.res, mem.cookies);
-    if (trust.status >= 400) throw new Error('Could not trust this device');
-    await pickInstallation(host);
-    return true;
+
+  restorePendingMfa();
+  const host = hostFromOrigin(mem.host);
+  if (!host || !Object.keys(mem.cookies).length) {
+    throw Object.assign(new Error('No pending MFA login on this server. Call start first.'), { status: 409 });
+  }
+  // The SMS is bound to this host and cookie jar. Never fail over to m-api / automation.
+  logInfo('mfa verify host=' + host.origin + ' cookies=' + cookieNames(mem.cookies) + ' stepup=' + hasStepUp(mem.cookies));
+
+  const { res, text, status } = await http(host, '/auth/mfa/validate', {
+    headers: {
+      APPLICATION_ID: host.appAuth,
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Cookie: cookieHeader(mem.cookies),
+    },
+    body: JSON.stringify({ token }),
   });
+  mem.cookies = parseCookies(res, mem.cookies);
+  if (status >= 400) {
+    const detail = safeApiError(text, status, 'mfa-validate');
+    logInfo(detail);
+    throw Object.assign(new Error(detail), { status: 502 });
+  }
+
+  const trust = await http(host, '/auth/trust', {
+    headers: {
+      APPLICATION_ID: host.appAuth,
+      Accept: 'application/json',
+      Cookie: cookieHeader(mem.cookies),
+    },
+    body: '',
+  });
+  mem.cookies = parseCookies(trust.res, mem.cookies);
+  if (trust.status >= 400) {
+    const detail = safeApiError(trust.text, trust.status, 'mfa-trust');
+    logInfo(detail);
+    throw Object.assign(new Error(detail), { status: 502 });
+  }
+  await pickInstallation(host);
+
   mem.pendingMfa = false;
   const payload = savePersisted();
   cache = null;
-  const status = await readStatus();
-  cache = { at: Date.now(), data: status };
+  const statusOut = await readStatus();
+  cache = { at: Date.now(), data: statusOut };
   return {
     ok: true,
-    installation: status.installation || INSTALLATION_NAME,
+    installation: statusOut.installation || INSTALLATION_NAME,
     persist: {
       env: 'VERISURE_SESSION',
       note: 'Paste this session value into the Render env var VERISURE_SESSION so login survives deploys. Do not share it.',
