@@ -1,0 +1,355 @@
+@font-face {
+  font-family: Lexend;
+  src: url("/fonts/lexend-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: Lexend;
+  src: url("/fonts/lexend-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}#myday-root{
+  color-scheme: light;
+  --bg: #f3efe4;
+  --bg-out: #e4dccb;
+  --card: #fffdf8;
+  --ink: #1c1915;
+  --muted: #5e584e;
+  --line: #e6dfd0;
+  --green: #1f6b45;
+  --green-dark: #154d32;
+  --red: #b42318;
+  --red-bg: #fde8e6;
+  --track: #e4dccb;
+  --shadow: 0 10px 28px rgba(70, 48, 18, 0.08);
+  --safe-t: env(safe-area-inset-top);
+  --safe-b: env(safe-area-inset-bottom);
+  --col: min(480px, 100%);
+}#myday-root, #myday-root *{ box-sizing: border-box; }#myday-root, #myday-root{ margin: 0; padding: 0; }#myday-root{
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Lexend, "Trebuchet MS", sans-serif;
+  font-size: 20px;
+  line-height: 1.4;
+  font-weight: 400;
+}#myday-root button, #myday-root input, #myday-root textarea{ font: inherit; color: inherit; }#myday-root button{ cursor: pointer; touch-action: manipulation; }#myday-root .boot{ padding: 48px 20px; }#myday-root .app{
+  width: var(--col);
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: calc(14px + var(--safe-t)) 16px calc(188px + var(--safe-b));
+}#myday-root .top{
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}#myday-root h1{
+  margin: 0;
+  font-size: 40px;
+  line-height: 1.05;
+  font-weight: 700;
+  letter-spacing: 0;
+}#myday-root .date{
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 18px;
+}#myday-root .icon-btn, #myday-root .text-btn, #myday-root .tick, #myday-root .nav button, #myday-root .pad button, #myday-root .go, #myday-root .save, #myday-root .tile, #myday-root .chip, #myday-root .rep, #myday-root .card-main{
+  border: 0;
+  background: transparent;
+}#myday-root .icon-btn{
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: #fff;
+  border: 2px solid var(--line);
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}#myday-root .icon-btn .ico, #myday-root .nav .ico, #myday-root .chip .ico, #myday-root .badge .ico, #myday-root .tile .ico{ display: grid; }#myday-root .icon-btn svg, #myday-root .nav svg, #myday-root .chip svg, #myday-root .badge svg, #myday-root .tile svg, #myday-root .tick svg{ width: 28px; height: 28px; display: block; }#myday-root .progress{ margin: 18px 0 8px; }#myday-root .count{ margin: 0 0 8px; font-size: 22px; }#myday-root .count strong{ font-size: 32px; font-weight: 700; }#myday-root .track{
+  height: 16px;
+  background: var(--track);
+  border-radius: 999px;
+  overflow: hidden;
+}#myday-root .fill{ height: 100%; background: var(--green); border-radius: 999px; }#myday-root .banner{
+  margin: 16px 0;
+  padding: 18px 16px;
+  border-radius: 18px;
+  background: #e5f6ec;
+  color: var(--green-dark);
+  font-size: 28px;
+  font-weight: 700;
+}#myday-root .quiet{ color: var(--muted); margin: 18px 0; }#myday-root .section{ margin: 22px 0 8px; font-size: 18px; font-weight: 700; }#myday-root .stack{ display: flex; flex-direction: column; gap: 10px; }#myday-root .card{
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  background: var(--card);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  border: 1px solid #efe8da;
+  padding: 8px;
+}#myday-root .card.late{ background: var(--red-bg); border-color: #f3c7c2; }#myday-root .card.done{ opacity: 0.72; }#myday-root .card.done .title{ text-decoration: line-through; }#myday-root .tick{
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  align-self: center;
+  border-radius: 18px;
+  border: 3px solid var(--green);
+  background: #fff;
+  color: transparent;
+  display: grid;
+  place-items: center;
+}#myday-root .tick.on{ background: var(--green); color: #fff; }#myday-root .tick:active, #myday-root .save:active, #myday-root .go:active, #myday-root .chip:active, #myday-root .tile:active, #myday-root .nav button:active{ transform: scale(0.98); }#myday-root .card-main{
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  padding: 6px 8px 6px 0;
+  border-radius: 14px;
+}#myday-root .badge{
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}#myday-root .badge svg{ width: 26px; height: 26px; }#myday-root .card-text{ min-width: 0; display: flex; flex-direction: column; gap: 2px; }#myday-root .title{ font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }#myday-root .meta{ color: var(--muted); font-size: 16px; overflow-wrap: anywhere; }#myday-root .card.late .meta{ color: var(--red); font-weight: 700; }#myday-root .card.event{
+  background: #f4f8ff;
+  border-color: #d5e4fb;
+  align-items: center;
+  padding: 12px 12px 12px 8px;
+}#myday-root .card.event .when{
+  min-width: 108px;
+  max-width: 124px;
+  flex: 0 0 auto;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1d4f91;
+  line-height: 1.2;
+}#myday-root .card.event .badge.cal{ background: #e7f0ff; }#myday-root .brief{ display: flex; flex-direction: column; gap: 10px; margin: 8px 0 4px; }#myday-root .brief-card{ border-radius: 20px; overflow: hidden; }#myday-root .brief-card summary{
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 8px 14px;
+  font-size: 22px;
+  font-weight: 700;
+  cursor: pointer;
+}#myday-root .brief-card summary::-webkit-details-marker{ display: none; }#myday-root .brief-card .emoji{ font-size: 36px; line-height: 1; width: 44px; text-align: center; }#myday-root .brief-card ul{ margin: 0; padding: 0 14px 14px 68px; }#myday-root .brief-card li{ margin: 8px 0; font-size: 18px; line-height: 1.35; }#myday-root .brief-card a{ color: inherit; font-weight: 700; }#myday-root .brief-card[data-key="weather"]{ background: #d7f0ff; }#myday-root .brief-card[data-key="birthdays"]{ background: #fde3ee; }#myday-root .brief-card[data-key="parcels"]{ background: #fff1cc; }#myday-root .brief-card[data-key="jobs"]{ background: #ebe4fb; }#myday-root .brief-card:not([data-key="weather"]):not([data-key="birthdays"]):not([data-key="parcels"]):not([data-key="jobs"]){ background: #fff; }#myday-root .section .pill{
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #0369a1;
+  color: #fff;
+  font-size: 16px;
+  vertical-align: middle;
+}#myday-root .reply{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #e0f2fe;
+  border: 1px solid #b9dff3;
+  border-radius: 18px;
+  padding: 8px;
+}#myday-root .reply .tick{ width: 48px; height: 48px; border-radius: 16px; }#myday-root .reply .badge{ width: 40px; height: 40px; }#myday-root .reply-title{
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  border: 0;
+}#myday-root .reply .title{ font-size: 18px; }#myday-root .open-link{
+  flex: 0 0 auto;
+  min-width: 72px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: #0369a1;
+  color: #fff;
+  font-weight: 700;
+  font-size: 18px;
+  text-decoration: none;
+  display: grid;
+  place-items: center;
+}#myday-root .empty{
+  margin-top: 48px;
+  text-align: center;
+}#myday-root .empty .sun{
+  width: 88px;
+  height: 88px;
+  margin: 0 auto 12px;
+  border-radius: 28px;
+  background: #1f6b45;
+  color: #f6e7b4;
+  display: grid;
+  place-items: center;
+}#myday-root .empty .sun svg{ width: 52px; height: 52px; }#myday-root .empty h2{ margin: 0; font-size: 32px; }#myday-root .empty p{ margin: 8px 0 0; color: var(--muted); }#myday-root .nav{
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: var(--col);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 8px 8px calc(8px + var(--safe-b));
+  background: rgba(243, 239, 228, 0.96);
+  border-top: 1px solid var(--line);
+  z-index: 5;
+}#myday-root .nav button{
+  min-height: 64px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}#myday-root .nav button.on{ background: #fff; color: var(--green-dark); }#myday-root .fab{
+  position: fixed;
+  z-index: 6;
+  right: max(16px, calc(50vw - 240px + 16px));
+  bottom: calc(92px + var(--safe-b));
+  width: 68px;
+  height: 68px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--green);
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(31, 107, 69, 0.35);
+  display: grid;
+  place-items: center;
+}#myday-root .fab svg{ width: 36px; height: 36px; }#myday-root .sheet{
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  background: rgba(28, 25, 21, 0.35);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}#myday-root .panel{
+  width: var(--col);
+  max-height: 100dvh;
+  overflow: auto;
+  background: var(--bg);
+  border-radius: 24px 24px 0 0;
+  padding: calc(12px + var(--safe-t)) 16px calc(24px + var(--safe-b));
+}#myday-root .sheet-top, #myday-root .back-row{ display: flex; align-items: center; justify-content: space-between; gap: 8px; }#myday-root .back-row h1{ font-size: 32px; margin: 0; }#myday-root .field{
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 2px solid var(--line);
+  background: #fff;
+  font-size: 22px;
+}#myday-root textarea.field{ min-height: 96px; resize: vertical; }#myday-root .preview{
+  min-height: 28px;
+  margin: 10px 0 0;
+  color: var(--green-dark);
+  font-size: 16px;
+  font-weight: 700;
+}#myday-root .chips, #myday-root .reps{ display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 4px; }#myday-root .chip, #myday-root .rep{
+  flex: 0 0 auto;
+  min-width: 76px;
+  min-height: 74px;
+  border-radius: 18px;
+  border: 3px solid transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 700;
+}#myday-root .chip.on, #myday-root .rep.on{ border-color: var(--ink); }#myday-root .rep{ min-width: 72px; min-height: 52px; background: #fff; border-color: var(--line); }#myday-root .save, #myday-root .go, #myday-root .danger{
+  width: 100%;
+  min-height: 60px;
+  margin-top: 14px;
+  border-radius: 18px;
+  font-size: 22px;
+  font-weight: 700;
+}#myday-root .save, #myday-root .go{ background: var(--green); color: #fff; }#myday-root .danger{ background: var(--red-bg); color: var(--red); border: 0; }#myday-root .label{ display: block; margin-top: 16px; font-size: 16px; font-weight: 700; color: var(--muted); }#myday-root .tiles{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }#myday-root .tile{
+  min-height: 132px;
+  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 14px;
+  text-align: left;
+  font-weight: 700;
+}#myday-root .tile strong{ font-size: 22px; }#myday-root .tile span{ font-size: 28px; }#myday-root .tile svg{ width: 36px; height: 36px; }#myday-root .lock{
+  min-height: 100dvh;
+  width: var(--col);
+  margin: 0 auto;
+  padding: calc(28px + var(--safe-t)) 20px calc(20px + var(--safe-b));
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}#myday-root .lock h1{ font-size: 48px; }#myday-root .dots{ display: flex; gap: 10px; min-height: 22px; margin: 22px 0; }#myday-root .dots i{
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  display: block;
+}#myday-root .dots i.on{ background: var(--ink); }#myday-root .pad{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: auto; }#myday-root .pad button{
+  min-height: 68px;
+  border-radius: 18px;
+  background: #fff;
+  border: 2px solid var(--line);
+  font-size: 30px;
+  font-weight: 700;
+}#myday-root .pad button:active{ background: var(--line); }#myday-root .wrong{ color: var(--red); min-height: 28px; font-weight: 700; margin: 0; }#myday-root .shake{ animation: shake 0.35s linear; }
+@keyframes shake {
+  25% { transform: translateX(-6px); }
+  50% { transform: translateX(6px); }
+  75% { transform: translateX(-4px); }
+}#myday-root .toast{
+  margin: 12px 0 0;
+  display: inline-block;
+  background: var(--ink);
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+@media (min-width: 800px) {#myday-root{ background: var(--bg-out); }#myday-root .app, #myday-root .lock{ background: var(--bg); min-height: 100dvh; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 18px 50px rgba(60, 40, 10, 0.12); }#myday-root .panel{ border-radius: 24px; margin-bottom: 16px; }#myday-root .sheet{ align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {#myday-root, #myday-root *{ animation: none !important; transition: none !important; }
+}#myday-root :focus-visible{ outline: 3px solid var(--green); outline-offset: 2px; }
+
+
+/* Family-app embed: keep My Day inside the tab, hide Family pull-to-refresh on this tab. */
+#myday-root {
+  min-height: calc(100dvh - 140px);
+  position: relative;
+}
+body.on-myday {
+  background: #f3efe4;
+}
+body.on-myday main {
+  padding: 0;
+  max-width: none;
+}
+body.on-myday #softRefresh {
+  display: none;
+}
+#myday-root .nav,
+#myday-root .fab {
+  z-index: 20;
+}

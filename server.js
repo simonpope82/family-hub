@@ -608,12 +608,127 @@ function checkPassword(pw) {
 const failures = new Map(); // ip -> { n, until }
 const clientIp = req => req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
 const isHttps = req => req.headers['x-forwarded-proto'] === 'https' || !!req.headers['cf-visitor']?.includes('https');
+
 function cookieHeader(req, value, maxAge) { return `${COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${isHttps(req) ? '; Secure' : ''}`; }
+
+// My Day tab: Family session is required first. A second cookie unlocks My Day after the 4-digit PIN
+// is checked against the existing My Day service (the server never stores the PIN). API calls are
+// proxied with MYDAY_API_TOKEN so the token never reaches the browser.
+const MYDAY_URL = String(process.env.MYDAY_URL || '').replace(/\/$/, '');
+const MYDAY_API_TOKEN = process.env.MYDAY_API_TOKEN || '';
+const MYDAY_COOKIE = 'fh_myday';
+const mydaySign = v => crypto.createHmac('sha256', AUTH ? AUTH.sessionSecret : 'dev').update('myday.' + v).digest('base64url');
+function makeMydaySession() { const exp = Date.now() + 60 * 86400000; const v = `md1.${exp}`; return `${v}.${mydaySign(v)}`; }
+function isMydayAuthed(req) {
+  const m = (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${MYDAY_COOKIE}=([^;]+)`));
+  if (!m) return false;
+  const [ver, exp, sig] = m[1].split('.');
+  if (ver !== 'md1' || !exp || !sig || Number(exp) < Date.now()) return false;
+  const good = mydaySign(`${ver}.${exp}`);
+  return sig.length === good.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good));
+}
+function mydayCookieHeader(req, value, maxAge) {
+  return `${MYDAY_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${isHttps(req) ? '; Secure' : ''}`;
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+async function mydayUpstream(pathWithQuery, opts = {}, tries = 5) {
+  if (!MYDAY_URL || !MYDAY_API_TOKEN) {
+    const err = new Error('My Day is not configured'); err.status = 503; throw err;
+  }
+  const url = MYDAY_URL + pathWithQuery;
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const headers = Object.assign({ Authorization: 'Bearer ' + MYDAY_API_TOKEN }, opts.headers || {});
+      const res = await fetch(url, Object.assign({}, opts, { headers, signal: AbortSignal.timeout(90000) }));
+      // Retry only when the free host is waking or failing
+      if ((res.status >= 500 || res.status === 429) && i < tries - 1) { await sleep(4000); continue; }
+      return res;
+    } catch (e) {
+      last = e;
+      if (i < tries - 1) await sleep(4000);
+    }
+  }
+  const err = new Error(last && last.message ? last.message : 'My Day is waking up. Wait a minute and try again.');
+  err.status = 503;
+  throw err;
+}
+async function mydayProxy(req, res, url) {
+  const p = url.pathname, M = req.method;
+  if (M === 'POST' && p === '/api/myday/login') {
+    if (!MYDAY_URL) return send(res, 503, { error: 'My Day is not configured' });
+    const b = await readBody(req).catch(() => ({}));
+    const pin = String(b.pin == null ? '' : b.pin).trim();
+    let upstream;
+    try {
+      // No Origin header, so the My Day origin check allows this server-side call.
+      // Do not send the API token here; this is a PIN check only.
+      let last;
+      for (let i = 0; i < 5; i++) {
+        try {
+          upstream = await fetch(MYDAY_URL + '/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin }),
+            signal: AbortSignal.timeout(90000),
+          });
+          if ((upstream.status >= 500 || upstream.status === 429) && i < 4) { await sleep(4000); continue; }
+          last = null;
+          break;
+        } catch (e) {
+          last = e;
+          if (i < 4) await sleep(4000);
+        }
+      }
+      if (last || !upstream) throw last || new Error('wake');
+    } catch (e) {
+      return send(res, 503, { error: 'My Day is waking up. Wait a minute and try again.' });
+    }
+    if (upstream.status === 401) return send(res, 401, { error: 'Wrong code' });
+    if (upstream.status === 429) return send(res, 429, { error: 'Wait a minute' });
+    if (!upstream.ok) {
+      let msg = 'Try again';
+      try { const j = await upstream.json(); if (j && j.error) msg = j.error; } catch {}
+      return send(res, upstream.status >= 500 ? 503 : upstream.status, { error: msg });
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': mydayCookieHeader(req, makeMydaySession(), 60 * 86400), 'Cache-Control': 'no-store' });
+    return res.end('{"ok":true}');
+  }
+  if (M === 'POST' && p === '/api/myday/logout') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': mydayCookieHeader(req, '', 0), 'Cache-Control': 'no-store' });
+    return res.end('{"ok":true}');
+  }
+  if (!isMydayAuthed(req)) return send(res, 401, { error: 'Locked' });
+  if (M === 'GET' && p === '/api/myday/me') return send(res, 200, { ok: true });
+  const dest = p.replace(/^\/api\/myday/, '/api') + (url.search || '');
+  if (!dest.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
+  const allowed = /^\/api\/(today|brief|categories|parse|items)(\/|$)/.test(dest);
+  if (!allowed) return send(res, 404, { error: 'Not found' });
+  let body;
+  if (M !== 'GET' && M !== 'HEAD') {
+    try { body = await readBody(req); } catch { return send(res, 400, { error: 'Bad JSON' }); }
+  }
+  let upstream;
+  try {
+    upstream = await mydayUpstream(dest, {
+      method: M,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    return send(res, e.status || 503, { error: e.message || 'My Day is waking up. Wait a minute and try again.' });
+  }
+  const buf = Buffer.from(await upstream.arrayBuffer());
+  res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  return res.end(buf);
+}
+
+
 // Files anyone may load (login page, PWA manifest, icons)
 const PUBLIC_PATHS = new Set(['/login', '/login.html', '/manifest.webmanifest', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/favicon.png', '/favicon.ico']);
 
 // ---------- HTTP ----------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
 const readBody = req => new Promise((ok, bad) => { let b = ''; req.on('data', c => { b += c; if (b.length > 5e6) req.destroy(); }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { bad(e); } }); });
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -624,6 +739,7 @@ function publicCalendar(c) {
 }
 async function api(req, res, url) {
   const p = url.pathname, q = url.searchParams, M = req.method;
+  if (p === '/api/myday' || p.startsWith('/api/myday/')) return await mydayProxy(req, res, url);
   if (p === '/api/state' && M === 'GET') return send(res, 200, { ...DATA, calendars: DATA.calendars.map(publicCalendar), members: publicMembers(), today: ymd(new Date()), calendarStatus: Object.fromEntries([...icsCache].map(([k, v]) => [k, { error: v.error, count: v.count, fetchedAt: v.fetchedAt }])) });
   if (p === '/api/events' && M === 'GET') return send(res, 200, await getEvents(q.get('start') || ymd(new Date()), Math.min(62, Number(q.get('days')) || 7)));
   if (p === '/api/weather' && M === 'GET') {
@@ -714,7 +830,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': cookieHeader(req, makeSession(), (AUTH.sessionDays || 365) * 86400), 'Cache-Control': 'no-store' });
       return res.end('{"ok":true}');
     }
-    if (pth === '/logout' || pth === '/api/logout') { res.writeHead(302, { Location: '/login', 'Set-Cookie': cookieHeader(req, '', 0) }); return res.end(); }
+    if (pth === '/logout' || pth === '/api/logout') { res.writeHead(302, { Location: '/login', 'Set-Cookie': [cookieHeader(req, '', 0), mydayCookieHeader(req, '', 0)] }); return res.end(); }
     if (!PUBLIC_PATHS.has(pth) && !pth.startsWith('/icons/') && !isAuthed(req)) {
       if (pth.startsWith('/api/')) return send(res, 401, { error: 'Not signed in' });
       if (/\.(js|css|json|png|ico|svg)$/.test(pth)) return send(res, 401, 'Not signed in', 'text/plain');

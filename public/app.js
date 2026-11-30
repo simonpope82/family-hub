@@ -19,7 +19,8 @@ const fmtDay = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'nume
 const isExample = t => /^EXAMPLE:/i.test(t || '');
 
 let S = null;                // state from server
-let tab = location.hash.slice(1) || 'home';
+const hashName = () => { const h = location.hash.replace(/^#/, ''); return h.startsWith('myday') ? 'myday' : (h || 'home'); };
+let tab = hashName();
 let weekStart = mondayOf(new Date());
 let schoolWeek = mondayOf(new Date());
 let schoolKid = null;
@@ -32,11 +33,26 @@ const memberOptions = (sel, withFamily = true) => (withFamily ? `<option value="
 async function load() { S = await api('/api/state'); }
 async function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.body.classList.toggle('on-myday', tab === 'myday');
   const v = $('#view');
-  try { await ({ home, week, school, meals, calendars, settings }[tab] || home)(v); }
+  try { await ({ home, week, school, meals, calendars, settings, myday }[tab] || home)(v); }
   catch (e) { v.innerHTML = `<div class="card">Something went wrong: ${esc(e.message)}</div>`; console.error(e); }
 }
 $('#tabs').addEventListener('click', e => { const t = e.target.dataset.tab; if (!t) return; tab = t; location.hash = t; render(); });
+async function myday(v) {
+  if (typeof window.mountMyDay !== 'function') {
+    v.innerHTML = '<div class="card">My Day could not load.</div>';
+    return;
+  }
+  if (v.querySelector('#myday-root')) return;
+  window.mountMyDay(v);
+}
+window.addEventListener('hashchange', () => {
+  const next = hashName();
+  if (next === tab) return;
+  tab = next;
+  render();
+});
 
 function eventRow(e) {
   const time = e.allDay || !e.start ? 'All day' : `${e.start}${e.end ? '–' + e.end : ''}`;

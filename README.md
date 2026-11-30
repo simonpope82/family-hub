@@ -27,6 +27,12 @@ Env values may be raw JSON/HTML or base64 of it.
 Other env: `PORT` (set by host), `DATA_DIR` (default `./data`), `SECRETS_DIR` (default `/etc/secrets`),
 `REQUIRE_AUTH=1` (refuse to start without a password; automatic on Render).
 
+My Day tab (PIN-locked view inside Family): set `MYDAY_URL` (the live My Day origin, no trailing slash)
+and `MYDAY_API_TOKEN` (the existing My Day API token). The Family server checks the PIN against My Day
+`/api/login`, stores only a signed `fh_myday` cookie, and proxies `/api/myday/*` with the token.
+The token and PIN never go to the browser. Lock on the My Day tab signs out of My Day only.
+Family logout also clears the My Day cookie. The tab is 503 until both env vars are set.
+
 ## Deploy on Render (free Web Service)
 
 Build `npm ci`, start `npm start`, health check `/healthz`. Add the env vars / secret files above.
