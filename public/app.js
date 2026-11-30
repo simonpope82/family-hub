@@ -98,6 +98,7 @@ function closeMore() {
 }
 async function render() {
   document.querySelectorAll('#tabs button, #moreMenu [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.body.dataset.tab = tab;
   document.body.classList.toggle('on-myday', tab === 'myday');
   closeMore();
   const v = $('#view');

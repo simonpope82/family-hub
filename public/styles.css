@@ -356,3 +356,79 @@ input[type=color]{padding:2px;width:44px;height:38px;cursor:pointer}
 
 .color-dots{display:flex;flex-direction:column;gap:3px;justify-content:center;padding-top:2px;flex:none}
 .color-dots i{width:8px;height:8px;border-radius:50%;display:block}
+
+/* Wide layout: fill tablet and desktop width. Phone layout stays capped at 560px. */
+@media (min-width: 768px) {
+  main{max-width:none;width:100%;padding:8px 28px 36px}
+  .person .ring{width:60px;height:60px;font-size:18px}
+
+  body[data-tab="home"] #view{
+    display:grid;
+    grid-template-columns:1.15fr 1fr;
+    gap:12px 28px;
+    align-items:start;
+  }
+  body[data-tab="home"] #view > .banner,
+  body[data-tab="home"] #view > .hero-date,
+  body[data-tab="home"] #view > .hero-meta,
+  body[data-tab="home"] #view > .vs-evening,
+  body[data-tab="home"] #view > .people{
+    grid-column:1/-1;
+  }
+  body[data-tab="home"] #view > .dinner-photo{
+    min-height:320px;height:auto;max-height:none;margin-bottom:0;
+  }
+  body[data-tab="home"] #view > .home-rule{display:none}
+  body[data-tab="home"] #view > .add-event,
+  body[data-tab="home"] #view > form{grid-column:1/-1}
+
+  body[data-tab="meals"] #view{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px 32px;
+    align-items:start;
+  }
+  body[data-tab="meals"] #view > .meals-head,
+  body[data-tab="meals"] #view > .page-kicker,
+  body[data-tab="meals"] #view > .gl-btn,
+  body[data-tab="meals"] #view > p{grid-column:1/-1}
+
+  body[data-tab="week"] #view > .week,
+  body[data-tab="week"] #view > .card.row{grid-column:1/-1}
+  body[data-tab="week"] #view{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:16px 24px;
+    align-items:start;
+  }
+  body[data-tab="week"] .week{grid-template-columns:repeat(7,minmax(0,1fr));overflow:visible}
+
+  body[data-tab="school"] #view,
+  body[data-tab="settings"] #view,
+  body[data-tab="calendars"] #view{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:20px 28px;
+    align-items:start;
+  }
+  body[data-tab="school"] #view > .card:first-child,
+  body[data-tab="settings"] #view > .banner,
+  body[data-tab="calendars"] #view > .banner{grid-column:1/-1}
+}
+
+@media (min-width: 1024px) {
+  main{padding:12px 40px 40px}
+  .hero-date{font-size:clamp(56px, 7vw, 88px)}
+  body[data-tab="home"] #view{
+    grid-template-columns:1.2fr 1fr 1fr;
+    gap:16px 32px;
+  }
+  body[data-tab="home"] #view > .dinner-photo{
+    grid-row:span 4;
+    min-height:380px;
+  }
+  body[data-tab="meals"] #view{grid-template-columns:1fr 1fr 1fr}
+  body[data-tab="settings"] #view,
+  body[data-tab="calendars"] #view,
+  body[data-tab="school"] #view{grid-template-columns:1fr 1fr}
+}

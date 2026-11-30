@@ -375,3 +375,6 @@ body.on-myday #softRefresh {
   #myday-root .pad button { min-height: 56px; }
 }
 
+
+@media (min-width: 768px){#myday-root{--col:100%}#myday-root .app{padding-left:28px;padding-right:28px}}
+@media (min-width: 1024px){#myday-root .app{padding-left:40px;padding-right:40px}}
