@@ -210,12 +210,32 @@ function bindAway(root) {
   root.querySelectorAll('[data-away]').forEach(b => b.onclick = async () => { await api(`/api/members/${b.dataset.away}/away`, { method: 'POST', body: {} }); await load(); render(); });
 }
 
+
+function localCard(local) {
+  if (!local) return '';
+  const news = local.news || [];
+  const transit = local.transit || [];
+  const traffic = local.traffic || [];
+  if (!news.length && !transit.length && !traffic.length) return '';
+  const trains = transit.filter(x => x.kind === 'train');
+  const buses = transit.filter(x => x.kind !== 'train');
+  const ico = {
+    news: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h11v14H5z"/><path d="M16 8h3v11h-3"/><path d="M8 9h5M8 13h5M8 17h3"/></svg>',
+    train: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="13" rx="2"/><path d="M6 12h12M9 17l-1.5 3M15 17l1.5 3M9 15.5h.01M15 15.5h.01"/></svg>',
+    bus: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="13" rx="2"/><path d="M5 11h14M8 17v2M16 17v2M8 14h.01M16 14h.01"/></svg>',
+    road: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21 10 3h4l2 18"/><path d="M12 7v3M12 13v2"/></svg>',
+  };
+  const links = (items) => items.map(n => `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}${n.source ? `<span class="src">${esc(n.source)}</span>` : ''}</a>`).join('');
+  const block = (key, label, items) => items.length ? `<div class="local-block"><div class="local-kicker">${ico[key] || ''}<span>${label}</span></div>${links(items)}</div>` : '';
+  return `<section class="local-card" aria-label="Nytt og trafikk">${block('news', 'Nytt', news)}${block('train', 'Tog', trains)}${block('bus', 'Buss', buses)}${block('road', 'Vei', traffic)}</section>`;
+}
+
 // ---------- Home ----------
 async function home(v) {
   const today = S.today;
   const day = parseYmd(today);
-  const [events, reminders, weather, bdays] = await Promise.all([
-    api(`/api/events?start=${today}&days=2`), api('/api/reminders'), api('/api/weather').catch(e => ({ error: e.message })), api('/api/birthdays'),
+  const [events, reminders, weather, bdays, local] = await Promise.all([
+    api(`/api/events?start=${today}&days=2`), api('/api/reminders'), api('/api/weather').catch(e => ({ error: e.message })), api('/api/birthdays'), api('/api/local').catch(() => ({})),
   ]);
   const tdy = events.filter(e => e.date === today), tmr = events.filter(e => e.date !== today);
   const plan = dinnerFor(day);
@@ -263,6 +283,7 @@ async function home(v) {
     <span class="pill-label">Min dag</span>
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="10" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>
   </button>
+  ${localCard(local)}
   <div class="more-today">
     <details>
       <summary>I dag og i morgen</summary>

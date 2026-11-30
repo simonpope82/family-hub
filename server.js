@@ -13,6 +13,7 @@ const TRAVEL_FILE = path.join(ROOT, 'config', 'travel.json');
 const PUBLIC = path.join(ROOT, 'public');
 const crypto = require('crypto');
 const AUTH_FILE = path.join(ROOT, 'config', 'auth.json');
+const { getLocalBrief } = require('./local-brief');
 
 // ---------- private config: env var -> Render Secret File (/etc/secrets) -> local file ----------
 // Private data (family members, calendar links, password hash) is never committed.
@@ -779,6 +780,9 @@ async function api(req, res, url) {
   if (p === '/api/events' && M === 'GET') return send(res, 200, await getEvents(q.get('start') || ymd(new Date()), Math.min(62, Number(q.get('days')) || 7)));
   if (p === '/api/weather' && M === 'GET') {
     try { return send(res, 200, await getWeather(q.get('refresh') === '1')); } catch (e) { return send(res, 502, { error: String(e.message || e) }); }
+  }
+  if (p === '/api/local' && M === 'GET') {
+    try { return send(res, 200, await getLocalBrief(q.get('refresh') === '1')); } catch (e) { return send(res, 200, { news: [], transit: [], traffic: [] }); }
   }
   if (p === '/api/reminders' && M === 'GET') return send(res, 200, await getReminders());
   if (p === '/api/birthdays' && M === 'GET') return send(res, 200, upcomingBirthdays(Number(q.get('days')) || DATA.settings.birthdayListDays || 60));
