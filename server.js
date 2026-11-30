@@ -14,6 +14,7 @@ const PUBLIC = path.join(ROOT, 'public');
 const crypto = require('crypto');
 const AUTH_FILE = path.join(ROOT, 'config', 'auth.json');
 const { getLocalBrief } = require('./local-brief');
+const verisure = require('./verisure');
 
 // ---------- private config: env var -> Render Secret File (/etc/secrets) -> local file ----------
 // Private data (family members, calendar links, password hash) is never committed.
@@ -784,6 +785,18 @@ async function api(req, res, url) {
   if (p === '/api/local' && M === 'GET') {
     try { return send(res, 200, await getLocalBrief(q.get('refresh') === '1')); } catch (e) { return send(res, 200, { news: [], transit: [], traffic: [] }); }
   }
+  if (p === '/api/verisure' && M === 'GET') {
+    try { return send(res, 200, await verisure.getStatus(q.get('refresh') === '1')); } catch (e) { return send(res, 200, { configured: false }); }
+  }
+  if (p === '/api/verisure/mfa/start' && M === 'POST') {
+    if (!verisure.adminOk(req)) return send(res, 401, { error: 'Admin token required' });
+    try { return send(res, 200, await verisure.startMfa()); } catch (e) { return send(res, e.status || 502, { error: String(e.message || e) }); }
+  }
+  if (p === '/api/verisure/mfa/verify' && M === 'POST') {
+    if (!verisure.adminOk(req)) return send(res, 401, { error: 'Admin token required' });
+    try { const b = await readBody(req); return send(res, 200, await verisure.verifyMfa(b.code || b.token)); }
+    catch (e) { return send(res, e.status || 502, { error: String(e.message || e) }); }
+  }
   if (p === '/api/reminders' && M === 'GET') return send(res, 200, await getReminders());
   if (p === '/api/birthdays' && M === 'GET') return send(res, 200, upcomingBirthdays(Number(q.get('days')) || DATA.settings.birthdayListDays || 60));
   if (p === '/api/today' && M === 'GET') { // everything the kitchen screen needs in one call
@@ -870,7 +883,8 @@ const server = http.createServer(async (req, res) => {
       return res.end('{"ok":true}');
     }
     if (pth === '/logout' || pth === '/api/logout') { res.writeHead(302, { Location: '/login', 'Set-Cookie': [cookieHeader(req, '', 0), mydayCookieHeader(req, '', 0)] }); return res.end(); }
-    if (!PUBLIC_PATHS.has(pth) && !pth.startsWith('/icons/') && !pth.startsWith('/fonts/') && !isAuthed(req)) {
+    const verisureAdmin = (pth === '/api/verisure/mfa/start' || pth === '/api/verisure/mfa/verify') && verisure.adminOk(req);
+    if (!PUBLIC_PATHS.has(pth) && !pth.startsWith('/icons/') && !pth.startsWith('/fonts/') && !isAuthed(req) && !verisureAdmin) {
       if (pth.startsWith('/api/')) return send(res, 401, { error: 'Not signed in' });
       if (/\.(js|css|json|png|ico|svg)$/.test(pth)) return send(res, 401, 'Not signed in', 'text/plain');
       res.writeHead(302, { Location: '/login?next=' + encodeURIComponent(pth + url.search), 'Cache-Control': 'no-store' }); return res.end();

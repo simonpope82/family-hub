@@ -211,6 +211,49 @@ function bindAway(root) {
 }
 
 
+
+function vsReady(vs) { return !!(vs && vs.configured && !vs.needsMfa && !vs.error); }
+function vsTemp(n) {
+  if (n == null || n === '') return '';
+  const x = Number(n);
+  if (!Number.isFinite(x)) return '';
+  const s = Math.abs(x - Math.round(x)) < 0.05 ? String(Math.round(x)) : String(Math.round(x * 10) / 10);
+  return s + '°';
+}
+function vsHum(n) {
+  if (n == null || n === '') return '';
+  const x = Number(n);
+  return Number.isFinite(x) ? Math.round(x) + '%' : '';
+}
+function vsClimateLine(info) {
+  if (!info) return '';
+  const a = vsTemp(info.temp), b = vsHum(info.humidity);
+  if (!a && !b) return '';
+  return `<span class="p-climate">${esc([a, b].filter(Boolean).join(' '))}</span>`;
+}
+function vsEveningCard(vs) {
+  if (!vsReady(vs) || !vs.evening || !vs.evening.show) return '';
+  const ok = !!vs.evening.ok;
+  return `<section class="vs-evening ${ok ? 'ok' : 'warn'}"><strong>${ok ? 'Alt klart' : esc(vs.evening.text)}</strong></section>`;
+}
+function vsHomeCard(vs) {
+  if (!vsReady(vs)) return '';
+  const sov = vs.soverom;
+  const sovLine = sov ? `<div class="vs-line"><span class="vs-label">${esc(sov.area || 'Soverom')}</span><span>${esc([vsTemp(sov.temp), vsHum(sov.humidity)].filter(Boolean).join(' '))}</span></div>` : '';
+  const alarm = vs.alarm ? `<div class="vs-line">${esc(vs.alarm.text)}</div>` : '';
+  const lock = vs.lock ? `<div class="vs-line">${esc(vs.lock.text)}</div>` : '';
+  const rooms = (vs.rooms || []).filter(r => (r.temp != null || r.humidity != null) && !(sov && r.area === sov.area));
+  const roomHtml = rooms.length ? `<div class="vs-rooms">${rooms.map(r => `<span class="vs-chip">${esc(r.area)} ${esc([vsTemp(r.temp), vsHum(r.humidity)].filter(Boolean).join(' '))}</span>`).join('')}</div>` : '';
+  const plugs = vs.plugs || [];
+  const plugHtml = plugs.length ? `<div class="vs-plugs">${plugs.map(p => `<div class="vs-plug ${p.offline ? 'offline' : (p.on ? 'on' : '')}"><span class="vs-plug-name">${esc(p.name)}</span><span class="vs-plug-state">${esc(p.text)}</span>${p.offline ? '<span class="vs-offline">Ingen kontakt</span>' : ''}</div>`).join('')}</div>` : '';
+  return `<section class="vs-card">
+    <div class="vs-kicker">Hjem</div>
+    ${sovLine}${alarm}${lock}
+    ${roomHtml}
+    ${plugHtml}
+  </section>`;
+}
+
 function localCard(local) {
   if (!local) return '';
   const news = local.news || [];
@@ -234,8 +277,8 @@ function localCard(local) {
 async function home(v) {
   const today = S.today;
   const day = parseYmd(today);
-  const [events, reminders, weather, bdays, local] = await Promise.all([
-    api(`/api/events?start=${today}&days=2`), api('/api/reminders'), api('/api/weather').catch(e => ({ error: e.message })), api('/api/birthdays'), api('/api/local').catch(() => ({})),
+  const [events, reminders, weather, bdays, local, vs] = await Promise.all([
+    api(`/api/events?start=${today}&days=2`), api('/api/reminders'), api('/api/weather').catch(e => ({ error: e.message })), api('/api/birthdays'), api('/api/local').catch(() => ({})), api('/api/verisure').catch(() => ({ configured: false })),
   ]);
   const tdy = events.filter(e => e.date === today), tmr = events.filter(e => e.date !== today);
   const plan = dinnerFor(day);
@@ -252,12 +295,18 @@ async function home(v) {
     || tdy.find(e => e.source === 'school');
   const schoolName = schoolRem ? (memberName(schoolRem.memberId) === 'Everyone' ? 'Skole' : memberName(schoolRem.memberId)) : 'Jamie';
   const schoolText = schoolRem ? (schoolRem.text || schoolRem.title || '').replace(/^[^:]+:\s*/, '') : 'Åpne ukeplan';
+  const vsPeople = (vs && vs.people) || {};
   const people = S.members.map(m => {
     const init = esc((m.name || '?').trim().charAt(0).toUpperCase());
-    return `<button class="person ${m.away ? 'is-away' : ''}" data-away="${m.id}" type="button" title="Hjem eller borte">
+    const key = String(m.name || m.id || '').toLowerCase();
+    const info = vsPeople[key] || vsPeople[m.id] || {};
+    const open = info.windowOpen ? `<span class="p-open">vindu åpent</span>` : '';
+    const climate = vsClimateLine(info);
+    return `<button class="person ${m.away ? 'is-away' : ''} ${info.windowOpen ? 'is-open' : ''}" data-away="${m.id}" type="button" title="Hjem eller borte">
       <span class="ring" style="color:${esc(m.color || '#7A7268')}">${init}</span>
       <span class="pname">${esc(m.name)}</span>
       <span class="pstate">${m.away ? 'Borte' : 'Hjem'}</span>
+      ${climate}${open}
     </button>`;
   }).join('');
   const dinnerClass = photo ? 'dinner-photo' : 'dinner-photo no-photo';
@@ -272,7 +321,9 @@ async function home(v) {
     <div class="hero-sub">${esc(monthLine)}</div>
     <div class="hero-weather">${wTemp !== '' ? `${wIcon} ${esc(String(wTemp))}°` : ''}</div>
   </div>
+  ${vsEveningCard(vs)}
   <div class="people">${people}</div>
+  ${vsHomeCard(vs)}
   <a class="dinner-photo ${photo ? '' : 'no-photo'}" href="#meals"${dinnerStyle}>${dinnerInner}</a>
   <hr class="home-rule">
   <button type="button" class="school-line" data-tab="school">
