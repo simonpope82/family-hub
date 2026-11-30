@@ -1,7 +1,7 @@
 'use strict';
 // Network-first for HTML, JS and CSS so an old PWA install picks up a new deploy
 // instead of sitting on a blank cached shell. bump VERSION on each UI release.
-const VERSION = 'family-v20261130k';
+const VERSION = 'family-v20261130m';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());

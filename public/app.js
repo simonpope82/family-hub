@@ -96,7 +96,15 @@ function closeMore() {
   if (m) m.hidden = true;
   if (b) b.setAttribute('aria-expanded', 'false');
 }
-async function render() {
+async function applyWideLayout() {
+  const wide = window.innerWidth >= 768;
+  document.documentElement.classList.toggle('wide', wide);
+}
+window.addEventListener('resize', applyWideLayout);
+applyWideLayout();
+
+function render() {
+  applyWideLayout();
   document.querySelectorAll('#tabs button, #moreMenu [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   document.body.dataset.tab = tab;
   document.body.classList.toggle('on-myday', tab === 'myday');
@@ -323,9 +331,12 @@ async function home(v) {
     <div class="hero-weather">${wTemp !== '' ? `${wIcon} ${esc(String(wTemp))}°` : ''}</div>
   </div>
   ${vsEveningCard(vs)}
+  <div class="home-top">
   <div class="people">${people}</div>
-  ${vsHomeCard(vs)}
   <a class="dinner-photo ${photo ? '' : 'no-photo'}" href="#meals"${dinnerStyle}>${dinnerInner}</a>
+  </div>
+  <div class="home-cards">
+  ${vsHomeCard(vs)}
   <hr class="home-rule">
   <button type="button" class="school-line" data-tab="school">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5V18c2 1.2 10 1.2 12 0V9.5"/><path d="M4 8.5 12 5l8 3.5-8 3.5-8-3.5z"/><path d="M12 12v3"/></svg>
@@ -346,6 +357,7 @@ async function home(v) {
     </details>
   </div>
   ${weather && !weather.error ? `<details class="more-today"><summary>Vær gjennom dagen</summary>${weatherCard(weather)}</details>` : ''}
+  </div>
   ${addEventForm(today)}`;
   bindEventDeletes(v); bindAddEvent(v); bindAway(v); bindBought(v);
   v.querySelectorAll('a[href="#settings"]').forEach(a => a.onclick = e => { e.preventDefault(); tab = 'settings'; location.hash = 'settings'; render(); });

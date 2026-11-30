@@ -2,7 +2,8 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
+<script>document.documentElement.classList.toggle("wide", window.innerWidth>=768);</script>
 <meta name="theme-color" content="#F4EFE6">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,8 +13,8 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/favicon.png">
 <title>Familie</title>
-<link rel="stylesheet" href="/styles.css?v=20261130k">
-<link rel="stylesheet" href="/myday.css?v=20261130k">
+<link rel="stylesheet" href="/styles.css?v=20261130m">
+<link rel="stylesheet" href="/myday.css?v=20261130m">
 </head>
 <body>
 <header class="top">
@@ -51,13 +52,13 @@
     <span>Min dag</span>
   </button>
 </nav>
-<script src="/avatar.js?v=20261130k"></script>
-<script src="/shared/categories.js?v=20261130k"></script>
-<script src="/myday.js?v=20261130k"></script>
-<script src="/app.js?v=20261130k"></script>
+<script src="/avatar.js?v=20261130m"></script>
+<script src="/shared/categories.js?v=20261130m"></script>
+<script src="/myday.js?v=20261130m"></script>
+<script src="/app.js?v=20261130m"></script>
 <script>
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js?v=20261130k').catch(function () {});
+  navigator.serviceWorker.register('/sw.js?v=20261130m').catch(function () {});
 }
 </script>
 </body>
