@@ -190,8 +190,32 @@ async function http(host, urlPath, opts) {
   return { res, text, status: res.status, host };
 }
 
+function passwordForLogin() {
+  const raw = password();
+  // My Pages (NO/SE/DK/DE) only stores the first 30 characters of a password
+  // typed on the website. Sending a longer value returns AUT_00001.
+  if (raw.length > 30) {
+    logInfo('password longer than 30 chars; using the first 30, as My Pages does');
+    return raw.slice(0, 30);
+  }
+  return raw;
+}
+
 function basicAuth() {
-  return 'Basic ' + Buffer.from(`${email()}:${password()}`, 'utf8').toString('base64');
+  return 'Basic ' + Buffer.from(`${email()}:${passwordForLogin()}`, 'utf8').toString('base64');
+}
+
+function safeApiError(text, status, prefix) {
+  const body = jsonOrNull(text) || {};
+  const code = String(body.errorCode || body.errorGroup || '').trim();
+  let msg = String(body.errorMessage || body.message || '').trim();
+  msg = msg.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig, '[email]');
+  if (msg.length > 180) msg = msg.slice(0, 180);
+  const bits = [prefix || 'error', String(status)];
+  if (code) bits.push(code);
+  if (msg) bits.push(msg);
+  if (body.tooManyStepUpTokens) bits.push('tooManyStepUpTokens');
+  return bits.join(' ');
 }
 
 async function tryHosts(fn) {
@@ -205,9 +229,10 @@ async function tryHosts(fn) {
     } catch (err) {
       lastErr = err;
       const msg = String(err && err.message || err);
-      if (/401|403|MFA|stepUp|kode|code/i.test(msg) && !/502|503|SYS_00004|timeout|fetch/i.test(msg)) {
-        throw err;
-      }
+      const creds = /AUT_00001|ACC_00002|AUT_00021|tooManyStepUpTokens|Username\/password/i.test(msg);
+      if (creds) throw err;
+      // MFA required is success-shaped; keep bubbling it.
+      if (/needs-mfa|stepUpToken/i.test(msg) && !/login \d+/.test(msg)) throw err;
     }
   }
   throw lastErr;
@@ -283,9 +308,12 @@ async function loginStep(host, withTrust) {
     ? cookieHeader(mem.cookies, (k) => /vs-trust/i.test(k))
     : '';
   if (cookie) headers.Cookie = cookie;
-  const { res, text, status } = await http(host, '/auth/login', { headers, body: '' });
+  const { res, text, status } = await http(host, '/auth/login', {
+    headers: Object.assign({ Origin: 'https://mypages.verisure.com', Accept: 'application/json' }, headers),
+    body: undefined,
+  });
   mem.cookies = parseCookies(res, mem.cookies);
-  if (status >= 400) throw new Error(`login ${status}`);
+  if (status >= 400) throw new Error(safeApiError(text, status, 'login'));
   const body = jsonOrNull(text) || {};
   const needsMfa = /stepUpToken/i.test(text) || body.stepUpToken || body.stepUp;
   return { needsMfa: !!needsMfa, body };
