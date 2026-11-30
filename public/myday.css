@@ -333,17 +333,16 @@
 @media (prefers-reduced-motion: reduce) {#myday-root, #myday-root *{ animation: none !important; transition: none !important; }
 }#myday-root :focus-visible{ outline: 3px solid var(--green); outline-offset: 2px; }
 
-
-/* Family-app embed: keep My Day inside the tab, hide Family pull-to-refresh on this tab. */
+/* Family-app embed: keep My Day above the Family tab bar. */
 #myday-root {
-  min-height: calc(100dvh - 140px);
+  min-height: calc(100dvh - 220px);
   position: relative;
 }
 body.on-myday {
   background: #f3efe4;
 }
 body.on-myday main {
-  padding: 0;
+  padding: 0 0 8px;
   max-width: none;
 }
 body.on-myday #softRefresh {
@@ -352,4 +351,17 @@ body.on-myday #softRefresh {
 #myday-root .nav,
 #myday-root .fab {
   z-index: 20;
+}
+#myday-root .nav {
+  bottom: var(--tabbar-h, 96px);
+  padding-bottom: 8px;
+}
+#myday-root .fab {
+  bottom: calc(92px + var(--tabbar-h, 96px));
+}
+#myday-root .app {
+  padding-bottom: calc(188px + var(--tabbar-h, 96px));
+}
+#myday-root .lock {
+  min-height: calc(100dvh - var(--tabbar-h, 96px) - 70px);
 }

@@ -17,6 +17,45 @@ const WD = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const WD_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const fmtDay = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const isExample = t => /^EXAMPLE:/i.test(t || '');
+const WD_NO = ['man', 'tir', 'ons', 'tor', 'fre', 'lør', 'søn'];
+const WD_NO_LONG = ['Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag'];
+const MON_NO = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
+const FACES = { simon: '😊', nina: '😉', scott: '😐', sophia: '☺️', jamie: '😄' };
+function fmtDayNo(d) { return `${WD_NO_LONG[(d.getDay() + 6) % 7]} ${d.getDate()}. ${MON_NO[d.getMonth()]}`; }
+function isoWeek(d) {
+  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  t.setDate(t.getDate() + 3 - ((t.getDay() + 6) % 7));
+  const week1 = new Date(t.getFullYear(), 0, 4);
+  const week = 1 + Math.round(((t - week1) / 86400000 - 3 + ((week1.getDay() + 6) % 7)) / 7);
+  return { year: t.getFullYear(), week };
+}
+// Weekly dinner plan. Mon/Fri/Sat are fixed. Tue-Thu come from Godtlevert that week.
+const GODTLEVERT = {
+  50: { tue: 'Butter chicken med ris', wed: 'Pepperonipizza med sopp', thu: "Shepherd's pie" },
+  51: { tue: 'Krydderstekt kyllingbryst med hvitløksbakte poteter og béarnaise', wed: 'Rød currygryte med lyr', thu: null },
+};
+function dinnerFor(d) {
+  const wd = d.getDay();
+  const { year, week } = isoWeek(d);
+  const link = `https://www.godtlevert.no/app/min-matkasse/uke/${week}/${year}`;
+  if (wd === 1) return { title: 'Kyllingkarri', kind: 'regular', icon: '🍛', week, year };
+  if (wd === 5) return { title: 'Taco', kind: 'regular', icon: '🌮', week, year };
+  if (wd === 6) return { title: 'Pizza', kind: 'regular', icon: '🍕', week, year };
+  if (wd === 0) return { title: null, kind: 'none', icon: '😶', week, year };
+  const slot = { 2: 'tue', 3: 'wed', 4: 'thu' }[wd];
+  const known = Object.prototype.hasOwnProperty.call(GODTLEVERT, week);
+  const item = known ? GODTLEVERT[week][slot] : undefined;
+  if (!known) return { title: 'Godtlevert', kind: 'godtlevert', icon: '🥘', week, year, link, placeholder: true };
+  if (item == null) return { title: 'Velg i Godtlevert', kind: 'godtlevert', icon: '🛒', week, year, link, choose: true };
+  const icons = { 'Butter chicken med ris': '🍛', 'Pepperonipizza med sopp': '🍕', "Shepherd's pie": '🥧', 'Krydderstekt kyllingbryst med hvitløksbakte poteter og béarnaise': '🍗', 'Rød currygryte med lyr': '🍲' };
+  return { title: item, kind: 'godtlevert', icon: icons[item] || '🥘', week, year, link };
+}
+function dinnerTitle(ds, d) {
+  const saved = S.meals[ds];
+  if (saved && saved.dinner && !isExample(saved.dinner)) return saved.dinner;
+  return dinnerFor(d).title;
+}
+
 
 let S = null;                // state from server
 const hashName = () => { const h = location.hash.replace(/^#/, ''); return h.startsWith('myday') ? 'myday' : (h || 'home'); };
@@ -31,14 +70,37 @@ const memberName = id => id === 'family' ? 'Everyone' : (member(id)?.name || id)
 const memberOptions = (sel, withFamily = true) => (withFamily ? `<option value="family" ${sel === 'family' ? 'selected' : ''}>Everyone</option>` : '') + S.members.map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
 
 async function load() { S = await api('/api/state'); }
+function closeMore() {
+  const m = $('#moreMenu'), b = $('#moreBtn');
+  if (m) m.hidden = true;
+  if (b) b.setAttribute('aria-expanded', 'false');
+}
 async function render() {
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('#tabs button, #moreMenu [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   document.body.classList.toggle('on-myday', tab === 'myday');
+  closeMore();
   const v = $('#view');
   try { await ({ home, week, school, meals, calendars, settings, myday }[tab] || home)(v); }
   catch (e) { v.innerHTML = `<div class="card">Something went wrong: ${esc(e.message)}</div>`; console.error(e); }
 }
-$('#tabs').addEventListener('click', e => { const t = e.target.dataset.tab; if (!t) return; tab = t; location.hash = t; render(); });
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-tab]');
+  if (btn && btn.dataset.tab && (btn.closest('#tabs') || btn.closest('#moreMenu') || btn.classList.contains('brand'))) {
+    e.preventDefault();
+    tab = btn.dataset.tab;
+    location.hash = tab;
+    render();
+    return;
+  }
+  if (e.target.closest('#moreBtn')) {
+    const m = $('#moreMenu'), b = $('#moreBtn');
+    const open = m.hidden;
+    m.hidden = !open;
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    return;
+  }
+  if (!e.target.closest('#moreMenu')) closeMore();
+});
 async function myday(v) {
   if (typeof window.mountMyDay !== 'function') {
     v.innerHTML = '<div class="card">My Day could not load.</div>';
@@ -113,36 +175,84 @@ function bindAway(root) {
 // ---------- Home ----------
 async function home(v) {
   const today = S.today;
+  const day = parseYmd(today);
   const [events, reminders, weather, bdays] = await Promise.all([
     api(`/api/events?start=${today}&days=2`), api('/api/reminders'), api('/api/weather').catch(e => ({ error: e.message })), api('/api/birthdays'),
   ]);
   const tdy = events.filter(e => e.date === today), tmr = events.filter(e => e.date !== today);
-  const meal = S.meals[today];
+  const plan = dinnerFor(day);
+  const saved = S.meals[today];
+  const title = dinnerTitle(today, day);
+  const bought = !!(saved && saved.bought);
+  const loc = weather && weather.location && weather.location.name ? weather.location.name : (S.settings.location?.name || '');
+  const wIcon = weather && !weather.error && weather.current ? (weather.current.icon || '🌤️') : '🌤️';
+  const wTemp = weather && !weather.error && weather.current && weather.current.temp != null ? weather.current.temp : '–';
+  const wSum = weather && !weather.error && weather.current ? (weather.current.summary || '') : (weather?.error ? 'Vær utilgjengelig' : '');
+  const schoolRem = (reminders || []).find(r => r.type === 'note' || /gym|gymtøy|skole|leirskole/i.test(r.text || ''))
+    || tmr.find(e => e.source === 'school');
+  const schoolName = schoolRem ? (memberName(schoolRem.memberId) === 'Everyone' ? 'Skole' : memberName(schoolRem.memberId)) : 'Jamie';
+  const schoolText = schoolRem ? (schoolRem.text || schoolRem.title || '').replace(/^[^:]+:\s*/, '') : 'Åpne ukeplan';
+  const people = S.members.map(m => {
+    const face = m.avatar ? avatarHtml(m, 52, 'initial') : `<span>${FACES[m.id] || '🙂'}</span>`;
+    return `<button class="person ${m.away ? 'is-away' : ''}" data-away="${m.id}" type="button" title="Hjem eller borte">
+      <span class="face" style="background:color-mix(in srgb, ${esc(m.color || '#ccc')} 28%, #fff)">${face}</span>
+      <span class="pname">${esc(m.name)}</span>
+      <span class="pstate">${m.away ? 'Borte' : 'Hjem'}</span>
+    </button>`;
+  }).join('');
+  const dinnerInner = title
+    ? `<div class="food" aria-hidden="true">${plan.icon}</div>
+       <div style="flex:1;min-width:0"><h2>${esc(title)}</h2><div class="when">I kveld</div>${boughtToggle(today, bought)}</div>`
+    : `<div class="food" aria-hidden="true">🍽️</div><div style="flex:1"><h2>Ingen plan</h2><div class="when">I kveld</div></div>`;
   v.innerHTML = `
-  ${S.settings.location.isDefault ? `<div class="banner">📍 Weather is showing <b>Oslo</b> by default. <a href="#settings" onclick="tab='settings';render()">Set your town in Settings</a>.</div>` : ''}
-  <div class="card"><h2>👨‍👩‍👧‍👦 Who's home</h2>${awayToggles()}</div>
-  <div class="grid">
-    <div>
-      <div class="card"><h2>📅 Today — ${fmtDay(parseYmd(today))}</h2>${tdy.map(eventRow).join('') || '<p class="muted">Nothing planned today.</p>'}</div>
-      <div class="card"><h2>Tomorrow</h2>${tmr.map(eventRow).join('') || '<p class="muted">Nothing planned tomorrow.</p>'}</div>
-    </div>
-    <div>
-      <div class="card"><h2>🔔 Reminders</h2>${remindersHtml(reminders)}</div>
-      <div class="card"><h2>🍽️ Dinner tonight</h2>${meal ? `<div class="row"><b style="font-size:18px">${esc(meal.dinner.replace(/^EXAMPLE:\s*/i, ''))}</b>${meal.example ? '<span class="tag example">example</span>' : ''}
-        <span style="margin-left:auto">Food bought?</span> ${boughtToggle(today, meal.bought)}</div>` : '<p class="muted">No dinner planned — add one under Meals.</p>'}</div>
-      <div class="card"><h2>🎂 Upcoming birthdays</h2>${birthdaysHtml(bdays)}</div>
-    </div>
+  ${S.settings.location.isDefault ? `<div class="banner">📍 Været viser <b>Oslo</b>. <a href="#settings">Sett stedet i Innstillinger</a>.</div>` : ''}
+  <h1 class="hero-date">${fmtDayNo(day)}</h1>
+  <div class="weather-hero">
+    <div class="w-ico">${wIcon}</div>
+    <div><div class="w-temp">${esc(String(wTemp))}°</div><div class="w-meta">${esc(wSum)}${loc ? ' · ' + esc(loc) : ''}</div></div>
   </div>
-  ${weatherCard(weather)}
+  <div class="people">${people}</div>
+  <a class="dinner-card" href="#meals">${dinnerInner}</a>
+  <div class="home-split">
+    <button type="button" class="school-peek" data-tab="school">
+      <span class="peek-ico" aria-hidden="true">🎒</span>
+      <strong>${esc(schoolName)}</strong>
+      <span>${esc(schoolText)}</span>
+    </button>
+    <button type="button" class="myday-peek" data-tab="myday">
+      <span class="peek-ico" aria-hidden="true">🔒</span>
+      <div><strong>Min dag</strong><div><span>Med kode</span></div></div>
+      <span class="go" aria-hidden="true">›</span>
+    </button>
+  </div>
+  <div class="more-today">
+    <details>
+      <summary>I dag og i morgen</summary>
+      <div class="card"><h2>I dag</h2>${tdy.map(eventRow).join('') || '<p class="muted">Ingenting planlagt i dag.</p>'}</div>
+      <div class="card"><h2>I morgen</h2>${tmr.map(eventRow).join('') || '<p class="muted">Ingenting planlagt i morgen.</p>'}</div>
+      <div class="card"><h2>Huskeliste</h2>${remindersHtml(reminders)}</div>
+      <div class="card"><h2>Bursdager</h2>${birthdaysHtml(bdays)}</div>
+    </details>
+  </div>
+  ${weather && !weather.error ? `<details class="more-today"><summary>Vær gjennom dagen</summary>${weatherCard(weather)}</details>` : ''}
   ${addEventForm(today)}`;
   bindEventDeletes(v); bindAddEvent(v); bindAway(v); bindBought(v);
+  v.querySelectorAll('a[href="#settings"]').forEach(a => a.onclick = e => { e.preventDefault(); tab = 'settings'; location.hash = 'settings'; render(); });
+  v.querySelectorAll('a.dinner-card').forEach(a => a.onclick = e => { if (e.target.closest('[data-meal]')) return; e.preventDefault(); tab = 'meals'; location.hash = 'meals'; render(); });
 }
+
 function boughtToggle(date, bought) {
-  return `<span class="toggle" data-meal="${date}"><button class="${bought ? 'on yes' : ''}" data-b="1">Yes</button><button class="${!bought ? 'on no' : ''}" data-b="0">No</button></span>`;
+  return `<span class="ja-chip ${bought ? 'on' : ''}" data-meal="${date}"><button type="button" data-b="${bought ? '0' : '1'}">${bought ? '✓ Ja' : 'Ja'}</button></span>`;
 }
 function bindBought(root) {
-  root.querySelectorAll('[data-meal]').forEach(t => t.querySelectorAll('button').forEach(b => b.onclick = async () => {
-    await api('/api/meals/' + t.dataset.meal, { method: 'PUT', body: { bought: b.dataset.b === '1' } }); await load(); render();
+  root.querySelectorAll('[data-meal]').forEach(t => t.querySelectorAll('button').forEach(b => b.onclick = async ev => {
+    ev.preventDefault(); ev.stopPropagation();
+    const ds = t.dataset.meal;
+    const plan = dinnerFor(parseYmd(ds));
+    const cur = S.meals[ds] || {};
+    const dinner = (cur.dinner && !isExample(cur.dinner) ? cur.dinner : null) || plan.title || '';
+    await api('/api/meals/' + ds, { method: 'PUT', body: { dinner, bought: b.dataset.b === '1' } });
+    await load(); render();
   }));
 }
 
@@ -156,7 +266,7 @@ async function week(v) {
     const ds = ymd(d), ev = events.filter(e => e.date === ds), meal = S.meals[ds];
     return `<div class="day ${ds === S.today ? 'today' : ''}"><h3>${fmtDay(d)}</h3>
       ${ev.map(e => `<div class="ev" style="border-color:${e.color}" title="${esc(memberName(e.memberId))}">${e.start ? `<b>${e.start}</b> ` : ''}${esc(e.title.replace(/^EXAMPLE:\s*/i, ''))}<div class="small muted">${member(e.memberId) ? avatarHtml(member(e.memberId), 20) : esc(memberName(e.memberId))}</div></div>`).join('') || '<div class="small muted">—</div>'}
-      ${meal ? `<div class="small" style="margin-top:6px">🍽️ ${esc(meal.dinner.replace(/^EXAMPLE:\s*/i, ''))} ${meal.bought ? '✅' : '🛒'}</div>` : ''}</div>`;
+      ${(() => { const title = dinnerTitle(ds, d); return title ? `<div class="small" style="margin-top:6px">🍽️ ${esc(title)} ${meal && meal.bought ? "✅" : "🛒"}</div>` : ""; })()}</div>`;
   }).join('')}</div>
   ${Object.entries(S.schoolNotes?.[ymd(weekStart)] || {}).map(([mid, t]) => `<div class="card" style="margin-top:16px"><h2>📝 ${esc(memberName(mid))} — school notes & homework</h2><div style="white-space:pre-wrap">${esc(t)}</div></div>`).join('')}
   <div class="card" style="margin-top:16px"><h2>Manual events this week</h2>${events.filter(e => e.source === 'manual').map(eventRow).join('') || '<p class="muted">None.</p>'}</div>
@@ -249,12 +359,37 @@ function bindLessonDel(v) { v.querySelectorAll('[data-rm]').forEach(b => b.oncli
 // ---------- Meals ----------
 async function meals(v) {
   const days = [...Array(7)].map((_, i) => addDays(mealWeek, i));
-  v.innerHTML = `<div class="card"><h2>🍽️ Meal plan</h2><div class="row"><button class="btn" id="prev">◀</button><b>Week of ${fmtDay(mealWeek)}</b><button class="btn" id="next">▶</button></div>
-  <p class="small muted">Type a dinner and press Enter or click away to save. Unbought meals in the next 7 days show up as reminders.</p>
-  <table class="meals">${days.map(d => { const ds = ymd(d), m = S.meals[ds]; return `<tr class="${ds === S.today ? 'today' : ''}"><th style="width:130px">${fmtDay(d)}${ds === S.today ? ' <span class="tag">today</span>' : ''}</th>
-    <td><input data-dinner="${ds}" value="${esc(m?.dinner || '')}" placeholder="e.g. Tacos" style="width:100%"></td>
-    <td style="width:190px">${m?.dinner ? `<span class="small muted">Bought?</span> ${boughtToggle(ds, m.bought)}` : ''}</td></tr>`; }).join('')}</table></div>`;
-  v.querySelectorAll('[data-dinner]').forEach(i => i.onchange = async () => { await api('/api/meals/' + i.dataset.dinner, { method: 'PUT', body: { dinner: i.value.trim() } }); await load(); render(); });
+  const { week, year } = isoWeek(mealWeek);
+  v.innerHTML = `
+  <div class="meals-head">
+    <button class="btn" id="prev" type="button">◀</button>
+    <h1>Mat · uke ${week}</h1>
+    <button class="btn" id="next" type="button">▶</button>
+  </div>
+  <p class="small muted">Uke som starter ${fmtDayNo(mealWeek)}. Fast plan: kyllingkarri mandag, taco fredag, pizza lørdag. Tirsdag til torsdag er Godtlevert.</p>
+  <a class="gl-btn" href="https://www.godtlevert.no/app/min-konto" target="_blank" rel="noopener">Godtlevert</a>
+  ${days.map(d => {
+    const ds = ymd(d);
+    const plan = dinnerFor(d);
+    const saved = S.meals[ds];
+    const title = dinnerTitle(ds, d);
+    const bought = !!(saved && saved.bought);
+    const isToday = ds === S.today;
+    const dow = `${WD_NO_LONG[(d.getDay() + 6) % 7]}${isToday ? ' · i dag' : ''}`;
+    if (plan.kind === 'none') {
+      return `<div class="meal-day ${isToday ? 'today' : ''}"><div class="food">🍽️</div><div><div class="dow">${dow}</div><div class="none">Ingen plan</div></div></div>`;
+    }
+    const link = plan.link ? `<div><a class="gl-link" href="${esc(plan.link)}" target="_blank" rel="noopener">Åpne i Godtlevert</a></div>` : '';
+    return `<div class="meal-day ${isToday ? 'today' : ''}">
+      <div class="food">${plan.icon}</div>
+      <div style="flex:1;min-width:0">
+        <div class="dow">${dow}</div>
+        <h3>${esc(title)}</h3>
+        ${link}
+        <div style="margin-top:8px">${boughtToggle(ds, bought)}</div>
+      </div>
+    </div>`;
+  }).join('')}`;
   $('#prev').onclick = () => { mealWeek = addDays(mealWeek, -7); render(); };
   $('#next').onclick = () => { mealWeek = addDays(mealWeek, 7); render(); };
   bindBought(v);
