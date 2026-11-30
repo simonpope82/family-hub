@@ -6,10 +6,19 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const https = require('https');
+const zlib = require('zlib');
+const { promisify } = require('util');
+const gunzip = promisify(zlib.gunzip);
+const inflate = promisify(zlib.inflate);
+const brotliDecompress = promisify(zlib.brotliDecompress);
 
 const CACHE_MS = 5 * 60 * 1000;
 const INSTALLATION_NAME = process.env.VERISURE_INSTALLATION || 'Liaveien';
-const UA = 'FamilyHub/1.0 (https://family-pope.onrender.com)';
+// Look like the My Pages web client. A custom UA that advertised this
+// Render hostname was a likely Incapsula fingerprint on /auth/mfa/validate.
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const MYPAGES_ORIGIN = 'https://mypages.verisure.com';
 
 const HOSTS = [
   { origin: 'https://mypages-api01.verisure.com', appAuth: 'MyPages_Login', appGql: 'MyPages_Main', gqlPath: '/graphql/mypages', tokenMethod: 'POST' },
@@ -215,21 +224,110 @@ function assertSafe(urlPath, body) {
   }
 }
 
+function pageHeaders(host) {
+  const origin = /mypages/i.test(host.origin) ? MYPAGES_ORIGIN : host.origin;
+  return {
+    Accept: 'application/json',
+    'Accept-Language': 'nb-NO,nb;q=0.9,en-US;q=0.8,en;q=0.7',
+    'Accept-Encoding': 'gzip, deflate, br',
+    'User-Agent': UA,
+    Origin: origin,
+    Referer: origin + '/',
+  };
+}
+
+function headerVal(headers, name) {
+  if (!headers) return '';
+  const want = name.toLowerCase();
+  if (typeof headers.get === 'function') return String(headers.get(name) || headers.get(want) || '');
+  for (const [k, v] of Object.entries(headers)) {
+    if (String(k).toLowerCase() === want) return Array.isArray(v) ? v.join(', ') : String(v || '');
+  }
+  return '';
+}
+
+async function decodeHttpBody(headers, buf) {
+  const enc = headerVal(headers, 'content-encoding').toLowerCase();
+  let out = buf;
+  try {
+    if (enc.includes('br')) out = await brotliDecompress(buf);
+    else if (enc.includes('gzip')) out = await gunzip(buf);
+    else if (enc.includes('deflate')) out = await inflate(buf);
+  } catch {
+    out = buf;
+  }
+  return out.toString('utf8');
+}
+
+function describeHttpError(text, status, prefix, headers) {
+  const base = safeApiError(text, status, prefix);
+  if (jsonOrNull(text)) return base;
+  const title = ((text || '').match(/<title>([^<]{1,80})/i) || [])[1];
+  const server = headerVal(headers, 'server');
+  const ct = headerVal(headers, 'content-type').split(';')[0];
+  const waf = /incapsula|imperva|incap/i.test(text || '') || /incapsula|imperva/i.test(server);
+  const bits = [base];
+  if (title) bits.push('title=' + title.trim().replace(/\s+/g, ' '));
+  if (waf) bits.push('incapsula');
+  if (ct) bits.push(ct);
+  if (server && !waf) bits.push('server=' + server.slice(0, 40));
+  return bits.join(' ');
+}
+
+function httpsRequest(url, method, headers, body, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const req = https.request({
+      protocol: u.protocol,
+      hostname: u.hostname,
+      port: u.port || 443,
+      path: u.pathname + u.search,
+      method,
+      headers,
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        resolve({ res, raw: Buffer.concat(chunks) });
+      });
+    });
+    req.setTimeout(timeoutMs || 20000, () => {
+      req.destroy(new Error('Verisure request timed out'));
+    });
+    req.on('error', reject);
+    if (body !== undefined && body !== null && method !== 'GET') req.write(body);
+    req.end();
+  });
+}
+
 async function http(host, urlPath, opts) {
   assertSafe(urlPath, opts && opts.body);
-  const headers = Object.assign({
-    Accept: 'application/json',
-    'User-Agent': UA,
-  }, (opts && opts.headers) || {});
-  const res = await fetch(host.origin + urlPath, {
-    method: (opts && opts.method) || 'POST',
-    headers,
-    body: opts && opts.body !== undefined ? opts.body : undefined,
-    redirect: 'manual',
-    signal: AbortSignal.timeout((opts && opts.timeout) || 20000),
-  });
-  const text = await res.text();
-  return { res, text, status: res.status, host };
+  const method = (opts && opts.method) || 'POST';
+  const body = opts && opts.body !== undefined ? opts.body : undefined;
+  const headers = Object.assign(pageHeaders(host), (opts && opts.headers) || {});
+  if (typeof body === 'string' && method !== 'GET') {
+    if (!headers['Content-Length'] && !headers['content-length']) {
+      headers['Content-Length'] = Buffer.byteLength(body);
+    }
+  }
+  let result;
+  try {
+    result = await httpsRequest(host.origin + urlPath, method, headers, body, (opts && opts.timeout) || 20000);
+  } catch (err) {
+    const msg = String(err && err.message || err);
+    throw new Error('verisure-http ' + msg.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig, '[email]').slice(0, 180));
+  }
+  const text = await decodeHttpBody(result.res.headers, result.raw);
+  // Shape a headers object that parseCookies already understands.
+  const res = {
+    status: result.res.statusCode,
+    headers: {
+      getSetCookie: () => result.res.headers['set-cookie'] || [],
+      get: (name) => headerVal(result.res.headers, name),
+      raw: () => result.res.headers,
+    },
+  };
+  return { res, text, status: result.res.statusCode, host, headers: result.res.headers };
 }
 
 function passwordForLogin() {
@@ -525,7 +623,7 @@ async function verifyMfa(code) {
   // The SMS is bound to this host and cookie jar. Never fail over to m-api / automation.
   logInfo('mfa verify host=' + host.origin + ' cookies=' + cookieNames(mem.cookies) + ' stepup=' + hasStepUp(mem.cookies));
 
-  const { res, text, status } = await http(host, '/auth/mfa/validate', {
+  const { res, text, status, headers } = await http(host, '/auth/mfa/validate', {
     headers: {
       APPLICATION_ID: host.appAuth,
       Accept: 'application/json',
@@ -536,7 +634,7 @@ async function verifyMfa(code) {
   });
   mem.cookies = parseCookies(res, mem.cookies);
   if (status >= 400) {
-    const detail = safeApiError(text, status, 'mfa-validate');
+    const detail = describeHttpError(text, status, 'mfa-validate', headers);
     logInfo(detail);
     throw Object.assign(new Error(detail), { status: 502 });
   }
@@ -551,7 +649,7 @@ async function verifyMfa(code) {
   });
   mem.cookies = parseCookies(trust.res, mem.cookies);
   if (trust.status >= 400) {
-    const detail = safeApiError(trust.text, trust.status, 'mfa-trust');
+    const detail = describeHttpError(trust.text, trust.status, 'mfa-trust', trust.headers);
     logInfo(detail);
     throw Object.assign(new Error(detail), { status: 502 });
   }
@@ -841,4 +939,5 @@ module.exports = {
   isConfigured,
   adminOk,
   buildPublic,
+  sessionForEnv,
 };
