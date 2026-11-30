@@ -6,7 +6,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const https = require('https');
+const nodeHttp = require('http');
+const nodeHttps = require('https');
 const zlib = require('zlib');
 const { promisify } = require('util');
 const gunzip = promisify(zlib.gunzip);
@@ -20,13 +21,15 @@ const INSTALLATION_NAME = process.env.VERISURE_INSTALLATION || 'Liaveien';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const MYPAGES_ORIGIN = 'https://mypages.verisure.com';
 
+// Prefer api02: the working browser login on 30 Nov 2026 used mypages-api02.
+// All three of our 503s on /auth/mfa/validate were on api01.
 const HOSTS = [
-  { origin: 'https://mypages-api01.verisure.com', appAuth: 'MyPages_Login', appGql: 'MyPages_Main', gqlPath: '/graphql/mypages', tokenMethod: 'POST' },
-  { origin: 'https://mypages-api02.verisure.com', appAuth: 'MyPages_Login', appGql: 'MyPages_Main', gqlPath: '/graphql/mypages', tokenMethod: 'POST' },
-  { origin: 'https://m-api01.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'POST' },
-  { origin: 'https://m-api02.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'POST' },
-  { origin: 'https://automation01.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'GET' },
-  { origin: 'https://automation02.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'GET' },
+  { origin: 'https://mypages-api02.verisure.com', failoverOrigin: 'https://mypages-api01.verisure.com', appAuth: 'MyPages_Login', appGql: 'MyPages_Main', gqlPath: '/graphql/mypages', tokenMethod: 'POST' },
+  { origin: 'https://mypages-api01.verisure.com', failoverOrigin: 'https://mypages-api02.verisure.com', appAuth: 'MyPages_Login', appGql: 'MyPages_Main', gqlPath: '/graphql/mypages', tokenMethod: 'POST' },
+  { origin: 'https://m-api02.verisure.com', failoverOrigin: 'https://m-api01.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'POST' },
+  { origin: 'https://m-api01.verisure.com', failoverOrigin: 'https://m-api02.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'POST' },
+  { origin: 'https://automation02.verisure.com', failoverOrigin: 'https://automation01.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'GET' },
+  { origin: 'https://automation01.verisure.com', failoverOrigin: 'https://automation02.verisure.com', appAuth: 'PS_PYTHON', appGql: 'PS_PYTHON', gqlPath: '/graphql', tokenMethod: 'GET' },
 ];
 
 const ALLOWED_PATHS = new Set([
@@ -231,7 +234,7 @@ function traceHeaders() {
 }
 
 function pageHeaders(host) {
-  const origin = /mypages/i.test(host.origin) ? MYPAGES_ORIGIN : host.origin;
+  const origin = /mypages/i.test((host && host.origin) || '') ? MYPAGES_ORIGIN : (host && host.origin) || MYPAGES_ORIGIN;
   return Object.assign({
     Accept: 'application/json',
     'Accept-Language': 'nb-NO,nb;q=0.9,en-US;q=0.8,en;q=0.7',
@@ -239,19 +242,35 @@ function pageHeaders(host) {
     'User-Agent': UA,
     Origin: origin,
     Referer: origin + '/',
+    'sec-ch-ua': '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+    'Sec-Fetch-Dest': 'empty',
+    'Sec-Fetch-Mode': 'cors',
+    'Sec-Fetch-Site': 'same-site',
   }, traceHeaders());
 }
 
 function siblingHost(host) {
+  if (host && host.failoverOrigin) {
+    const named = HOSTS.find((h) => h.origin === host.failoverOrigin);
+    return named || Object.assign({}, host, { origin: host.failoverOrigin, failoverOrigin: host.origin });
+  }
   const origin = host && host.origin;
-  const m = String(origin || '').match(/^(https:\/\/[a-z0-9.-]+?)(0[12])(\.verisure\.com)$/i);
+  const m = String(origin || '').match(/^(https?:\/\/[a-z0-9.-]+?)(0[12])(\.verisure\.com)?$/i);
   if (!m) return null;
-  const other = m[1] + (m[2] === '01' ? '02' : '01') + m[3];
+  const other = m[1] + (m[2] === '01' ? '02' : '01') + (m[3] || '');
   if (other === origin) return null;
-  return HOSTS.find((h) => h.origin === other) || Object.assign({}, host, { origin: other });
+  return HOSTS.find((h) => h.origin === other) || Object.assign({}, host, { origin: other, failoverOrigin: origin });
 }
 
 const SAFE_HEADER_LOG = /^(content-type|server|cache-control|retry-after|x-iinfo|x-cdn|cf-ray|x-cache|x-request-id|x-amzn-requestid|x-amz-apigw-id|via|alt-svc)$/i;
+
+let lastHttpDebug = null;
+
+function getLastHttpDebug() {
+  return lastHttpDebug;
+}
 
 function redactText(text, max) {
   let s = String(text || '');
@@ -261,6 +280,11 @@ function redactText(text, max) {
   s = s.replace(/\b[A-Fa-f0-9]{32,}\b/g, '[hex]');
   if (max && s.length > max) s = s.slice(0, max) + '…';
   return s.replace(/\s+/g, ' ').trim();
+}
+
+function recordHttpDebug(entry) {
+  lastHttpDebug = entry;
+  logInfo(entry);
 }
 
 function logHttpError(host, urlPath, status, headers, text) {
@@ -275,8 +299,9 @@ function logHttpError(host, urlPath, status, headers, text) {
       safe.push(k + '=' + val.slice(0, 80));
     }
   }
-  logInfo(
+  recordHttpDebug(
     'http ' + String(status) + ' ' + (host && host.origin || '') + ' ' + String(urlPath || '').split('?')[0]
+    + ' reqHeaders=' + (lastHttpDebug && lastHttpDebug.startsWith('http-try') ? '' : '')
     + ' headers=[' + names.sort().join(',') + ']'
     + (safe.length ? ' ' + safe.join(' ') : '')
     + ' body=' + (redactText(text, 500) || '(empty)')
@@ -321,22 +346,26 @@ function describeHttpError(text, status, prefix, headers) {
   return bits.join(' ');
 }
 
-function httpsRequest(url, method, headers, body, timeoutMs) {
+function requestHeaderNames(headers) {
+  return Object.keys(headers || {}).sort();
+}
+
+function rawRequest(url, method, headers, body, timeoutMs) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
-    const req = https.request({
+    const lib = u.protocol === 'http:' ? nodeHttp : nodeHttps;
+    const req = lib.request({
       protocol: u.protocol,
       hostname: u.hostname,
-      port: u.port || 443,
+      port: u.port || (u.protocol === 'http:' ? 80 : 443),
       path: u.pathname + u.search,
       method,
       headers,
     }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
-      res.on('end', () => {
-        resolve({ res, raw: Buffer.concat(chunks) });
-      });
+      res.on('end', () => resolve({ res, raw: Buffer.concat(chunks) }));
+      res.on('error', reject);
     });
     req.setTimeout(timeoutMs || 20000, () => {
       req.destroy(new Error('Verisure request timed out'));
@@ -347,27 +376,58 @@ function httpsRequest(url, method, headers, body, timeoutMs) {
   });
 }
 
+function statusFromErr(err) {
+  const n = err && (err.status || err.statusCode || (err.response && err.response.status));
+  if (Number.isFinite(n)) return n;
+  const m = String(err && err.message || err).match(/status(?:\s*code)?\s*[:=]?\s*(\d{3})/i);
+  return m ? Number(m[1]) : 0;
+}
+
+function errorBody(err) {
+  const r = err && err.response;
+  if (!r) return '';
+  if (typeof r.data === 'string') return r.data;
+  if (Buffer.isBuffer(r.data)) return r.data.toString('utf8');
+  if (typeof r.body === 'string') return r.body;
+  return '';
+}
+
 async function http(host, urlPath, opts) {
   assertSafe(urlPath, opts && opts.body);
   const method = (opts && opts.method) || 'POST';
   const body = opts && opts.body !== undefined ? opts.body : undefined;
   const headers = Object.assign(pageHeaders(host), (opts && opts.headers) || {});
+  // Never send a leftover Authorization header on MFA validate / trust.
+  const pathOnly = String(urlPath || '').split('?')[0];
+  if (pathOnly === '/auth/mfa/validate' || pathOnly === '/auth/trust' || pathOnly === '/auth/mfa') {
+    delete headers.Authorization;
+    delete headers.authorization;
+  }
   if (typeof body === 'string' && method !== 'GET') {
     if (!headers['Content-Length'] && !headers['content-length']) {
       headers['Content-Length'] = Buffer.byteLength(body);
     }
   }
+  recordHttpDebug(
+    'http-try ' + method + ' ' + (host && host.origin || '') + ' ' + pathOnly
+    + ' reqHeaders=[' + requestHeaderNames(headers).join(',') + ']'
+    + ' bodyLen=' + (typeof body === 'string' ? Buffer.byteLength(body) : 0)
+  );
   let result;
   try {
-    result = await httpsRequest(host.origin + urlPath, method, headers, body, (opts && opts.timeout) || 20000);
+    result = await rawRequest(host.origin + urlPath, method, headers, body, (opts && opts.timeout) || 20000);
   } catch (err) {
-    const msg = String(err && err.message || err);
-    throw new Error('verisure-http ' + msg.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig, '[email]').slice(0, 180));
+    const status = statusFromErr(err) || 'throw';
+    const text = errorBody(err);
+    logHttpError(host, urlPath, status, (err && err.response && err.response.headers) || {}, text || String(err && err.message || err));
+    const wrap = new Error('verisure-http ' + String(err && err.message || err).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig, '[email]').slice(0, 180));
+    wrap.status = typeof status === 'number' ? status : undefined;
+    wrap.cause = err;
+    throw wrap;
   }
   const text = await decodeHttpBody(result.res.headers, result.raw);
   const status = result.res.statusCode;
   if (status >= 400) logHttpError(host, urlPath, status, result.res.headers, text);
-  // Shape a headers object that parseCookies already understands.
   const res = {
     status,
     headers: {
@@ -379,16 +439,68 @@ async function http(host, urlPath, opts) {
   return { res, text, status, host, headers: result.res.headers };
 }
 
+function shouldFailover(result, err) {
+  if (err) {
+    const st = statusFromErr(err);
+    if ([404, 502, 503, 504].includes(st)) return true;
+    if (/status(?:\s*code)?\s*[:=]?\s*50[234]/i.test(String(err.message || err))) return true;
+    if (/timed out|ECONNRESET|ECONNREFUSED|ENOTFOUND|network|socket/i.test(String(err.message || err))) return true;
+    return false;
+  }
+  return [404, 502, 503, 504].includes(result && result.status);
+}
+
 // Official My Pages client (nxe) retries 404/502/503/504 on the paired failover host.
+// Also retry when the transport layer throws a 503 (some proxies surface 503 as an error,
+// which previously skipped both logging and failover — validate never reached api02).
 async function httpOrFailover(host, urlPath, opts) {
-  const first = await http(host, urlPath, opts);
-  if (![404, 502, 503, 504].includes(first.status)) return first;
+  let first;
+  let firstErr;
+  try {
+    first = await http(host, urlPath, opts);
+  } catch (err) {
+    firstErr = err;
+    first = { status: statusFromErr(err), text: errorBody(err), headers: {}, host, error: err };
+  }
+  if (!shouldFailover(first, firstErr)) {
+    if (firstErr) throw firstErr;
+    return first;
+  }
   const sib = siblingHost(host);
-  if (!sib) return first;
-  logInfo('failover after ' + first.status + ' from ' + host.origin + ' to ' + sib.origin + ' ' + String(urlPath).split('?')[0]);
-  const second = await http(sib, urlPath, opts);
-  if (second.status < 400) mem.host = sib.origin;
-  return second;
+  if (!sib) {
+    if (firstErr) throw firstErr;
+    return first;
+  }
+  logInfo('failover after ' + (first.status || 'error') + ' from ' + host.origin + ' to ' + sib.origin + ' ' + String(urlPath).split('?')[0]);
+  try {
+    const second = await http(sib, urlPath, opts);
+    if (second.status < 400) mem.host = sib.origin;
+    return second;
+  } catch (err) {
+    logInfo('failover request failed ' + sib.origin + ' ' + String(err && err.message || err).slice(0, 180));
+    if (firstErr) throw firstErr;
+    return first;
+  }
+}
+
+function useHostsForTest(list) {
+  HOSTS.splice(0, HOSTS.length, ...list);
+}
+
+function validateBody(token) {
+  return JSON.stringify({ token: String(token) });
+}
+
+function validateHeaders(host, cookies) {
+  const headers = Object.assign(pageHeaders(host), {
+    APPLICATION_ID: host.appAuth,
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  });
+  delete headers.Authorization;
+  delete headers.authorization;
+  if (cookies) headers.Cookie = typeof cookies === 'string' ? cookies : cookieHeader(cookies);
+  return headers;
 }
 
 function passwordForLogin() {
@@ -522,8 +634,11 @@ async function loginStep(host, withTrust) {
   if (status >= 400) throw new Error(safeApiError(text, status, 'login'));
   const body = jsonOrNull(text) || {};
   adoptStepUpToken(body);
-  const needsMfa = /stepUpToken/i.test(text) || body.stepUpToken || body.stepUp || hasStepUp(mem.cookies);
-  return { needsMfa: !!needsMfa, body };
+  // Only a fresh step-up on this response means MFA is required. A leftover
+  // vs-stepup from a finished browser login must not force a new SMS.
+  const fresh = parseCookies(res, {});
+  const needsMfa = !!(body.stepUpToken || body.stepUp || /stepUpToken/i.test(text) || hasStepUp(fresh));
+  return { needsMfa, body };
 }
 
 async function refreshToken(host) {
@@ -572,24 +687,48 @@ async function ensureSession() {
 
   try {
     await tryHosts(async (host) => {
+      let ready = false;
       if (hasRefresh) {
-        try { await refreshToken(host); } catch { /* try trust login next */ }
+        try {
+          const refreshed = await refreshToken(host);
+          if (refreshed) {
+            try {
+              if (!mem.giid) await pickInstallation(host);
+              else {
+                await graphql(host, {
+                  operationName: 'fetchAllInstallations',
+                  variables: { email: email() },
+                  query: Q_INSTALLATIONS,
+                });
+              }
+              ready = true;
+            } catch { /* trust-cookie login next */ }
+          }
+        } catch { /* try trust login next */ }
       }
-      if (hasTrust) {
-        const step = await loginStep(host, true);
-        if (step.needsMfa) throw new Error('needs-mfa');
-      }
-      if (!mem.giid) await pickInstallation(host);
-      else {
-        // Confirm the session can read.
-        await graphql(host, {
-          operationName: 'fetchAllInstallations',
-          variables: { email: email() },
-          query: Q_INSTALLATIONS,
-        });
+      if (!ready) {
+        if (hasTrust) {
+          const step = await loginStep(host, true);
+          if (step.needsMfa) throw new Error('needs-mfa');
+        }
+        if (!mem.giid) await pickInstallation(host);
+        else {
+          // Confirm the session can read.
+          await graphql(host, {
+            operationName: 'fetchAllInstallations',
+            variables: { email: email() },
+            query: Q_INSTALLATIONS,
+          });
+        }
       }
       return true;
     });
+    // A leftover vs-stepup from a completed web login is not a pending MFA.
+    if (!mem.pendingMfa) {
+      for (const k of Object.keys(mem.cookies || {})) {
+        if (/stepup|step-up/i.test(k)) delete mem.cookies[k];
+      }
+    }
     savePersisted();
     return { ok: true };
   } catch (err) {
@@ -687,29 +826,29 @@ async function verifyMfa(code) {
   // The SMS is bound to this host and cookie jar. Never fail over to m-api / automation.
   logInfo('mfa verify host=' + host.origin + ' cookies=' + cookieNames(mem.cookies) + ' stepup=' + hasStepUp(mem.cookies));
 
-  const { res, text, status, headers } = await httpOrFailover(host, '/auth/mfa/validate', {
-    headers: {
-      APPLICATION_ID: host.appAuth,
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      Cookie: cookieHeader(mem.cookies),
-    },
-    body: JSON.stringify({ token }),
+  const validated = await httpOrFailover(host, '/auth/mfa/validate', {
+    headers: validateHeaders(host, mem.cookies),
+    body: validateBody(token),
   });
+  const { res, text, status, headers } = validated;
   mem.cookies = parseCookies(res, mem.cookies);
   if (status >= 400) {
     const detail = describeHttpError(text, status, 'mfa-validate', headers);
     logInfo(detail);
     throw Object.assign(new Error(detail), { status: 502 });
   }
+  const used = validated.host || hostFromOrigin(mem.host) || host;
+  mem.host = used.origin;
 
-  const trust = await httpOrFailover(host, '/auth/trust', {
+  // Official client then POSTs /auth/trust with JSON content-type and no body.
+  const trust = await httpOrFailover(used, '/auth/trust', {
     headers: {
-      APPLICATION_ID: host.appAuth,
+      APPLICATION_ID: used.appAuth,
       Accept: 'application/json',
+      'Content-Type': 'application/json',
       Cookie: cookieHeader(mem.cookies),
     },
-    body: '',
+    body: undefined,
   });
   mem.cookies = parseCookies(trust.res, mem.cookies);
   if (trust.status >= 400) {
@@ -717,7 +856,10 @@ async function verifyMfa(code) {
     logInfo(detail);
     throw Object.assign(new Error(detail), { status: 502 });
   }
-  await pickInstallation(host);
+  const sessionCookies = ['vid', 'vs-access', 'vs-refresh', 'vs-trust'];
+  const have = sessionCookies.filter((k) => Object.keys(mem.cookies).some((n) => n.toLowerCase() === k));
+  logInfo('mfa trust ok host=' + used.origin + ' sessionCookies=' + have.join(',') + ' all=' + cookieNames(mem.cookies));
+  await pickInstallation(used);
 
   mem.pendingMfa = false;
   const payload = savePersisted();
@@ -1004,4 +1146,11 @@ module.exports = {
   adminOk,
   buildPublic,
   sessionForEnv,
+  getLastHttpDebug,
+  useHostsForTest,
+  pageHeaders,
+  validateHeaders,
+  validateBody,
+  http,
+  httpOrFailover,
 };
