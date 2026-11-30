@@ -270,7 +270,42 @@ async function getEvents(startStr, days) {
     }
   }
   out.sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '') || a.title.localeCompare(b.title));
-  return out;
+  return dedupeEvents(out);
+}
+
+// Same title (ignore case and extra spaces) and same start on the same day, from
+// more than one calendar (e.g. Simon's and Nina's): keep one event and list both owners.
+function eventDedupeKey(e) {
+  const title = String(e.title || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const start = e.allDay || !e.start ? 'allday' : String(e.start);
+  return `${e.date}|${start}|${title}`;
+}
+function dedupeEvents(events) {
+  const rank = s => (s === 'manual' ? 0 : s === 'school' ? 1 : 2);
+  const map = new Map();
+  for (const e of events) {
+    const k = eventDedupeKey(e);
+    const prev = map.get(k);
+    if (!prev) {
+      map.set(k, { ...e, title: String(e.title || '').replace(/\s+/g, ' ').trim(), memberIds: e.memberId ? [e.memberId] : [], colors: e.color ? [e.color] : [] });
+      continue;
+    }
+    const keep = rank(e.source) < rank(prev.source) ? { ...e } : { ...prev };
+    const memberIds = [];
+    for (const id of [...(prev.memberIds || [prev.memberId]), e.memberId]) {
+      if (id && !memberIds.includes(id)) memberIds.push(id);
+    }
+    const colors = [];
+    for (const c of [...(prev.colors || [prev.color]), e.color]) {
+      if (c && !colors.includes(c)) colors.push(c);
+    }
+    const calendars = [];
+    for (const n of [].concat(prev.calendars || prev.calendar || [], e.calendar || [])) {
+      if (n && !calendars.includes(n)) calendars.push(n);
+    }
+    map.set(k, { ...keep, memberIds, colors, color: colors[0] || keep.color, calendar: calendars[0] || keep.calendar, calendars });
+  }
+  return [...map.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '') || a.title.localeCompare(b.title));
 }
 
 // ---------- weather ----------
@@ -488,7 +523,7 @@ async function getReminders() {
     const d = parseYmd(e.date);
     const diff = Math.round((d - today) / 86400000);
     const when = diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : `on ${DAY_NAMES[d.getDay()].slice(0, 3)}`;
-    const who = memberById(e.memberId)?.name;
+    const who = listJoin((e.memberIds && e.memberIds.length ? e.memberIds : [e.memberId]).map(id => memberById(id)?.name).filter(Boolean));
     let items, msg;
     if (goingHome) {
       items = cfg.returnChecklist || ['passport'];

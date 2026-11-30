@@ -298,3 +298,6 @@ td,th{padding:8px;border-bottom:1px solid var(--clay);text-align:left;vertical-a
   .person .pname,.person .pstate{font-size:11px}
 }
 input[type=color]{padding:2px;width:44px;height:38px;cursor:pointer}
+
+.color-dots{display:flex;flex-direction:column;gap:3px;justify-content:center;padding-top:2px;flex:none}
+.color-dots i{width:8px;height:8px;border-radius:50%;display:block}

@@ -129,15 +129,32 @@ window.addEventListener('hashchange', () => {
   render();
 });
 
+function eventOwners(e) {
+  return (e.memberIds && e.memberIds.length ? e.memberIds : [e.memberId]).filter(Boolean);
+}
+function colorDots(e) {
+  const cols = (e.colors && e.colors.length ? e.colors : [e.color]).filter(Boolean);
+  if (cols.length <= 1) return `<div class="bar" style="background:${cols[0] || '#8a94a6'}"></div>`;
+  return `<div class="color-dots">${cols.map(c => `<i style="background:${esc(c)}"></i>`).join('')}</div>`;
+}
+function ownersLabel(e) {
+  const ids = eventOwners(e);
+  const bits = ids.map(id => {
+    const m = member(id);
+    if (!m) return esc(memberName(id));
+    return `${avatarHtml(m, 22)}${m.away ? ' (away)' : ''}`;
+  });
+  return bits.join(' ');
+}
 function eventRow(e) {
   const time = e.allDay || !e.start ? 'All day' : `${e.start}${e.end ? '–' + e.end : ''}`;
-  const src = e.source === 'school' ? '<span class="tag">school</span>' : e.source === 'ics' ? `<span class="tag">${esc(e.calendar)}</span>` : '';
+  const src = e.source === 'school' ? '<span class="tag">school</span>' : (e.calendars && e.calendars.length > 1) ? '' : (e.source === 'ics' && e.calendar ? `<span class="tag">${esc(e.calendar)}</span>` : '');
   const ex = e.example || isExample(e.title) ? '<span class="tag example">example</span>' : '';
-  const del = e.source === 'manual' ? `<button class="btn sm danger" data-del-event="${e.id}" title="Delete">✕</button>` : '';
-  const m = member(e.memberId);
-  return `<div class="event ${m?.away ? 'away' : ''}"><div class="bar" style="background:${e.color}"></div><div class="time">${time}</div>
+  const del = e.source === 'manual' && eventOwners(e).length <= 1 ? `<button class="btn sm danger" data-del-event="${e.id}" title="Delete">✕</button>` : '';
+  const away = eventOwners(e).every(id => member(id)?.away);
+  return `<div class="event ${away ? 'away' : ''}">${colorDots(e)}<div class="time">${time}</div>
     <div style="flex:1"><div class="title">${esc(e.title.replace(/^EXAMPLE:\s*/i, ''))}${src}${ex}</div>
-    <div class="small muted">${m ? avatarHtml(m, 22) : esc(memberName(e.memberId))}${m?.away ? ' (away)' : ''}${e.location ? ' · ' + esc(e.location) : ''}</div></div>${del}</div>`;
+    <div class="small muted">${ownersLabel(e)}${e.location ? ' · ' + esc(e.location) : ''}</div></div>${del}</div>`;
 }
 function bindEventDeletes(root) {
   root.querySelectorAll('[data-del-event]').forEach(b => b.onclick = async () => { if (!confirm('Delete this event?')) return; await api('/api/events/' + b.dataset.delEvent, { method: 'DELETE' }); render(); });
@@ -278,7 +295,7 @@ async function week(v) {
   <div class="week">${days.map(d => {
     const ds = ymd(d), ev = events.filter(e => e.date === ds), meal = S.meals[ds];
     return `<div class="day ${ds === S.today ? 'today' : ''}"><h3>${fmtDay(d)}</h3>
-      ${ev.map(e => `<div class="ev" style="border-color:${e.color}" title="${esc(memberName(e.memberId))}">${e.start ? `<b>${e.start}</b> ` : ''}${esc(e.title.replace(/^EXAMPLE:\s*/i, ''))}<div class="small muted">${member(e.memberId) ? avatarHtml(member(e.memberId), 20) : esc(memberName(e.memberId))}</div></div>`).join('') || '<div class="small muted">—</div>'}
+      ${ev.map(e => `<div class="ev" style="border-color:${e.color}" title="${esc(memberName(e.memberId))}">${e.start ? `<b>${e.start}</b> ` : ''}${esc(e.title.replace(/^EXAMPLE:\s*/i, ''))}<div class="small muted">${(e.memberIds && e.memberIds.length ? e.memberIds : [e.memberId]).map(id => member(id) ? avatarHtml(member(id), 20) : esc(memberName(id))).join(' ')}</div></div>`).join('') || '<div class="small muted">—</div>'}
       ${(() => { const title = dinnerTitle(ds, d); return title ? `<div class="small" style="margin-top:6px">🍽️ ${esc(title)} ${meal && meal.bought ? "✅" : "🛒"}</div>` : ""; })()}</div>`;
   }).join('')}</div>
   ${Object.entries(S.schoolNotes?.[ymd(weekStart)] || {}).map(([mid, t]) => `<div class="card" style="margin-top:16px"><h2>📝 ${esc(memberName(mid))} — school notes & homework</h2><div style="white-space:pre-wrap">${esc(t)}</div></div>`).join('')}

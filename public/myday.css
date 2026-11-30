@@ -364,4 +364,14 @@ body.on-myday #softRefresh {
 }
 #myday-root .lock {
   min-height: calc(100dvh - var(--tabbar-h, 96px) - 70px);
+  padding-bottom: calc(24px + var(--tabbar-h, 96px));
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
 }
+#myday-root .go { margin-bottom: 8px; }
+@media (max-height: 800px) {
+  #myday-root .lock h1 { font-size: 36px; }
+  #myday-root .pad button { min-height: 56px; }
+}
+

@@ -1,5 +1,6 @@
 /* Family embed: keep My Day names off the Family page's global scope so app.js can load. */
 (function () {
+  const PIN_LENGTH = 4;
 'use strict';
 
 const svg = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
@@ -320,16 +321,28 @@ async function removeItem() {
   }
 }
 
+function queuePinSubmit() {
+  clearTimeout(queuePinSubmit.timer);
+  if (state.pin.length < PIN_LENGTH) return;
+  queuePinSubmit.timer = setTimeout(() => { submitPin(); }, 200);
+}
+
 async function submitPin() {
+  if (state.busy || !state.pin) return;
   state.loginError = '';
+  state.busy = true;
+  const pin = state.pin;
+  render();
   try {
-    await api('/api/myday/login', { method: 'POST', body: JSON.stringify({ pin: state.pin }) });
+    await api('/api/myday/login', { method: 'POST', body: JSON.stringify({ pin }) });
     state.pin = '';
+    state.busy = false;
     await refresh();
   } catch (err) {
     state.pin = '';
+    state.busy = false;
     state.shake = true;
-    state.loginError = err.message === 'Locked' ? 'Wrong code' : err.message;
+    state.loginError = (err.message === 'Locked' || err.message === 'Wrong code') ? 'Feil kode. Prøv igjen.' : err.message;
     render();
     setTimeout(() => { state.shake = false; }, 400);
   }
@@ -718,18 +731,20 @@ function editSheet() {
 function loginScreen() {
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
   return el('div', { class: `lock${state.shake ? ' shake' : ''}` }, [
-    el('h1', {}, 'My Day'),
-    el('p', { class: 'date' }, 'Your code'),
-    el('div', { class: 'dots', 'aria-label': `${state.pin.length} digits` }, Array.from({ length: Math.max(6, state.pin.length) }, (_, i) => el('i', { class: i < state.pin.length ? 'on' : '' }))),
+    el('h1', {}, 'Min dag'),
+    el('p', { class: 'date' }, 'Skriv den 4-sifrede koden din.'),
+    el('div', { class: 'dots', 'aria-label': `${state.pin.length} siffer` }, Array.from({ length: Math.max(PIN_LENGTH, state.pin.length) }, (_, i) => el('i', { class: i < state.pin.length ? 'on' : '' }))),
     el('p', { class: 'wrong', role: 'alert' }, state.loginError),
     el('div', { class: 'pad' }, keys.map((key) => {
       if (!key) return el('span', {});
       if (key === 'del') {
-        return el('button', { type: 'button', 'aria-label': 'Delete', onclick: () => { state.pin = state.pin.slice(0, -1); render(); } }, '⌫');
+        return el('button', { type: 'button', 'aria-label': 'Slett', onclick: () => { state.pin = state.pin.slice(0, -1); render(); } }, '⌫');
       }
-      return el('button', { type: 'button', onclick: () => { if (state.pin.length < 12) { state.pin += key; render(); } } }, key);
+      return el('button', { type: 'button', onclick: () => {
+        if (state.pin.length < 12) { state.pin += key; render(); queuePinSubmit(); }
+      } }, key);
     })),
-    el('button', { class: 'go', type: 'button', onclick: submitPin }, 'Go'),
+    el('button', { class: 'go', type: 'button', onclick: submitPin, disabled: state.busy ? 'disabled' : null }, 'Gå'),
   ]);
 }
 
@@ -758,6 +773,7 @@ document.addEventListener('keydown', (event) => {
   if (/^\d$/.test(event.key)) {
     if (state.pin.length < 12) state.pin += event.key;
     render();
+    queuePinSubmit();
   } else if (event.key === 'Backspace') {
     state.pin = state.pin.slice(0, -1);
     render();
