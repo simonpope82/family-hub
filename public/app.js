@@ -55,6 +55,19 @@ function dinnerTitle(ds, d) {
   if (saved && saved.dinner && !isExample(saved.dinner)) return saved.dinner;
   return dinnerFor(d).title;
 }
+const MON_NO_LONG = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+function dinnerPhoto(plan) {
+  const title = (plan && plan.title) || '';
+  if (!plan || plan.kind === 'none') return null;
+  if (title === 'Kyllingkarri') return '/images/dinner-kyllingkarri.jpg';
+  if (title === 'Taco') return '/images/dinner-taco.jpg';
+  if (title === 'Pizza' || title === 'Pepperonipizza med sopp') return '/images/dinner-pizza.jpg';
+  if (title === "Shepherd's pie") return '/images/dinner-shepherds-pie.jpg';
+  if (title.indexOf('Krydderstekt') === 0) return '/images/dinner-roast-chicken.jpg';
+  if (title.indexOf('Rød curry') === 0) return '/images/dinner-red-curry.jpg';
+  if (title === 'Butter chicken med ris') return '/images/dinner-butter-chicken.jpg';
+  return '/images/dinner-godtlevert.jpg';
+}
 
 
 let S = null;                // state from server
@@ -184,47 +197,47 @@ async function home(v) {
   const saved = S.meals[today];
   const title = dinnerTitle(today, day);
   const bought = !!(saved && saved.bought);
-  const loc = weather && weather.location && weather.location.name ? weather.location.name : (S.settings.location?.name || '');
-  const wIcon = weather && !weather.error && weather.current ? (weather.current.icon || '🌤️') : '🌤️';
-  const wTemp = weather && !weather.error && weather.current && weather.current.temp != null ? weather.current.temp : '–';
-  const wSum = weather && !weather.error && weather.current ? (weather.current.summary || '') : (weather?.error ? 'Vær utilgjengelig' : '');
+  const photo = dinnerPhoto({ ...plan, title });
+  const loc = (weather && weather.location && weather.location.name) || (S.settings.location && S.settings.location.name) || '';
+  const wIcon = weather && !weather.error && weather.current ? (weather.current.icon || '') : '';
+  const wTemp = weather && !weather.error && weather.current && weather.current.temp != null ? weather.current.temp : '';
+  const monthLine = `${day.getDate()}. ${MON_NO_LONG[day.getMonth()]}${loc ? ' · ' + loc : ''}`.toUpperCase();
   const schoolRem = (reminders || []).find(r => r.type === 'note' || /gym|gymtøy|skole|leirskole/i.test(r.text || ''))
-    || tmr.find(e => e.source === 'school');
+    || tmr.find(e => e.source === 'school')
+    || tdy.find(e => e.source === 'school');
   const schoolName = schoolRem ? (memberName(schoolRem.memberId) === 'Everyone' ? 'Skole' : memberName(schoolRem.memberId)) : 'Jamie';
   const schoolText = schoolRem ? (schoolRem.text || schoolRem.title || '').replace(/^[^:]+:\s*/, '') : 'Åpne ukeplan';
   const people = S.members.map(m => {
-    const face = m.avatar ? avatarHtml(m, 52, 'initial') : `<span>${FACES[m.id] || '🙂'}</span>`;
+    const init = esc((m.name || '?').trim().charAt(0).toUpperCase());
     return `<button class="person ${m.away ? 'is-away' : ''}" data-away="${m.id}" type="button" title="Hjem eller borte">
-      <span class="face" style="background:color-mix(in srgb, ${esc(m.color || '#ccc')} 28%, #fff)">${face}</span>
+      <span class="ring" style="color:${esc(m.color || '#7A7268')}">${init}</span>
       <span class="pname">${esc(m.name)}</span>
       <span class="pstate">${m.away ? 'Borte' : 'Hjem'}</span>
     </button>`;
   }).join('');
+  const dinnerClass = photo ? 'dinner-photo' : 'dinner-photo no-photo';
+  const dinnerStyle = photo ? ` style="background-image:url('${esc(photo)}')"` : '';
   const dinnerInner = title
-    ? `<div class="food" aria-hidden="true">${plan.icon}</div>
-       <div style="flex:1;min-width:0"><h2>${esc(title)}</h2><div class="when">I kveld</div>${boughtToggle(today, bought)}</div>`
-    : `<div class="food" aria-hidden="true">🍽️</div><div style="flex:1"><h2>Ingen plan</h2><div class="when">I kveld</div></div>`;
+    ? `<div class="dinner-copy"><div class="when">I kveld</div><h2>${esc(title)}</h2>${boughtToggle(today, bought)}</div>`
+    : `<div class="dinner-copy"><div class="when">I kveld</div><h2>Ingen plan</h2></div>`;
   v.innerHTML = `
-  ${S.settings.location.isDefault ? `<div class="banner">📍 Været viser <b>Oslo</b>. <a href="#settings">Sett stedet i Innstillinger</a>.</div>` : ''}
-  <h1 class="hero-date">${fmtDayNo(day)}</h1>
-  <div class="weather-hero">
-    <div class="w-ico">${wIcon}</div>
-    <div><div class="w-temp">${esc(String(wTemp))}°</div><div class="w-meta">${esc(wSum)}${loc ? ' · ' + esc(loc) : ''}</div></div>
+  ${S.settings.location.isDefault ? `<div class="banner">Været viser <b>Oslo</b>. <a href="#settings">Sett stedet i Innstillinger</a>.</div>` : ''}
+  <h1 class="hero-date">${esc(WD_NO_LONG[(day.getDay() + 6) % 7])}</h1>
+  <div class="hero-meta">
+    <div class="hero-sub">${esc(monthLine)}</div>
+    <div class="hero-weather">${wTemp !== '' ? `${wIcon} ${esc(String(wTemp))}°` : ''}</div>
   </div>
   <div class="people">${people}</div>
-  <a class="dinner-card" href="#meals">${dinnerInner}</a>
-  <div class="home-split">
-    <button type="button" class="school-peek" data-tab="school">
-      <span class="peek-ico" aria-hidden="true">🎒</span>
-      <strong>${esc(schoolName)}</strong>
-      <span>${esc(schoolText)}</span>
-    </button>
-    <button type="button" class="myday-peek" data-tab="myday">
-      <span class="peek-ico" aria-hidden="true">🔒</span>
-      <div><strong>Min dag</strong><div><span>Med kode</span></div></div>
-      <span class="go" aria-hidden="true">›</span>
-    </button>
-  </div>
+  <a class="dinner-photo ${photo ? '' : 'no-photo'}" href="#meals"${dinnerStyle}>${dinnerInner}</a>
+  <hr class="home-rule">
+  <button type="button" class="school-line" data-tab="school">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5V18c2 1.2 10 1.2 12 0V9.5"/><path d="M4 8.5 12 5l8 3.5-8 3.5-8-3.5z"/><path d="M12 12v3"/></svg>
+    <span>Skole · ${esc(schoolName)} · ${esc(schoolText)}</span>
+  </button>
+  <button type="button" class="myday-pill" data-tab="myday">
+    <span class="pill-label">Min dag</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="10" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>
+  </button>
   <div class="more-today">
     <details>
       <summary>I dag og i morgen</summary>
@@ -238,11 +251,11 @@ async function home(v) {
   ${addEventForm(today)}`;
   bindEventDeletes(v); bindAddEvent(v); bindAway(v); bindBought(v);
   v.querySelectorAll('a[href="#settings"]').forEach(a => a.onclick = e => { e.preventDefault(); tab = 'settings'; location.hash = 'settings'; render(); });
-  v.querySelectorAll('a.dinner-card').forEach(a => a.onclick = e => { if (e.target.closest('[data-meal]')) return; e.preventDefault(); tab = 'meals'; location.hash = 'meals'; render(); });
+  v.querySelectorAll('a.dinner-photo').forEach(a => a.onclick = e => { if (e.target.closest('[data-meal]')) return; e.preventDefault(); tab = 'meals'; location.hash = 'meals'; render(); });
 }
 
 function boughtToggle(date, bought) {
-  return `<span class="ja-chip ${bought ? 'on' : ''}" data-meal="${date}"><button type="button" data-b="${bought ? '0' : '1'}">${bought ? '✓ Ja' : 'Ja'}</button></span>`;
+  return `<span class="bought-tag ${bought ? 'on' : ''}" data-meal="${date}"><button type="button" data-b="${bought ? '0' : '1'}">${bought ? 'Mat kjøpt' : 'Ikke kjøpt'}</button></span>`;
 }
 function bindBought(root) {
   root.querySelectorAll('[data-meal]').forEach(t => t.querySelectorAll('button').forEach(b => b.onclick = async ev => {
@@ -260,7 +273,7 @@ function bindBought(root) {
 async function week(v) {
   const events = await api(`/api/events?start=${ymd(weekStart)}&days=7`);
   const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
-  v.innerHTML = `<div class="card row"><button class="btn" id="prev">◀</button><b>Week of ${fmtDay(weekStart)}</b><button class="btn" id="next">▶</button><button class="btn" id="thisw">This week</button>
+  v.innerHTML = `<div class="card row"><button class="btn" id="prev">◀</button><h1 class="page-title" style="font-size:32px;margin:0">Uke</h1><b class="muted">${fmtDay(weekStart)}</b><button class="btn" id="next">▶</button><button class="btn" id="thisw">This week</button>
     <span class="row" style="margin-left:auto">${S.members.map(m => `${m.avatar ? avatarHtml(m, 28) : `<span class="chip" style="background:${m.color}">${esc(m.name)}</span>`}`).join('')}<span class="chip" style="background:#8a94a6">Everyone</span></span></div>
   <div class="week">${days.map(d => {
     const ds = ymd(d), ev = events.filter(e => e.date === ds), meal = S.meals[ds];
@@ -363,10 +376,11 @@ async function meals(v) {
   v.innerHTML = `
   <div class="meals-head">
     <button class="btn" id="prev" type="button">◀</button>
-    <h1>Mat · uke ${week}</h1>
+    <h1>Mat</h1>
     <button class="btn" id="next" type="button">▶</button>
   </div>
-  <p class="small muted">Uke som starter ${fmtDayNo(mealWeek)}. Fast plan: kyllingkarri mandag, taco fredag, pizza lørdag. Tirsdag til torsdag er Godtlevert.</p>
+  <p class="page-kicker">Uke ${week} · ${fmtDayNo(mealWeek)}</p>
+  <p class="small muted">Kyllingkarri mandag, taco fredag, pizza lørdag. Tirsdag til torsdag er Godtlevert.</p>
   <a class="gl-btn" href="https://www.godtlevert.no/app/min-konto" target="_blank" rel="noopener">Godtlevert</a>
   ${days.map(d => {
     const ds = ymd(d);
@@ -376,13 +390,15 @@ async function meals(v) {
     const bought = !!(saved && saved.bought);
     const isToday = ds === S.today;
     const dow = `${WD_NO_LONG[(d.getDay() + 6) % 7]}${isToday ? ' · i dag' : ''}`;
+    const photo = dinnerPhoto({ ...plan, title });
     if (plan.kind === 'none') {
-      return `<div class="meal-day ${isToday ? 'today' : ''}"><div class="food">🍽️</div><div><div class="dow">${dow}</div><div class="none">Ingen plan</div></div></div>`;
+      return `<div class="meal-day ${isToday ? 'today' : ''}"><div class="food emoji">—</div><div><div class="dow">${dow}</div><div class="none">Ingen plan</div></div></div>`;
     }
     const link = plan.link ? `<div><a class="gl-link" href="${esc(plan.link)}" target="_blank" rel="noopener">Åpne i Godtlevert</a></div>` : '';
+    const food = photo ? `<div class="food" style="background-image:url('${esc(photo)}')"></div>` : `<div class="food emoji">${plan.icon}</div>`;
     return `<div class="meal-day ${isToday ? 'today' : ''}">
-      <div class="food">${plan.icon}</div>
-      <div style="flex:1;min-width:0">
+      ${food}
+      <div style="min-width:0">
         <div class="dow">${dow}</div>
         <h3>${esc(title)}</h3>
         ${link}

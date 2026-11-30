@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#FFF4E8">
+<meta name="theme-color" content="#F4EFE6">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -11,20 +11,13 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/favicon.png">
-
 <title>Familie</title>
-<link rel="stylesheet" href="/styles.css?v=20261130c">
-<link rel="stylesheet" href="/myday.css?v=20261130c">
+<link rel="stylesheet" href="/styles.css?v=20261130e">
+<link rel="stylesheet" href="/myday.css?v=20261130e">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="#home" data-tab="home">
-    <svg class="logo" viewBox="0 0 40 24" width="40" height="24" aria-hidden="true">
-      <circle cx="13" cy="12" r="8" fill="none" stroke="#FF7A3D" stroke-width="4.2"/>
-      <circle cx="27" cy="12" r="8" fill="none" stroke="#FF9A3D" stroke-width="4.2"/>
-    </svg>
-    <span>Familie</span>
-  </a>
+  <a class="brand" href="#home" data-tab="home">Familie</a>
   <div class="top-actions">
     <button type="button" id="moreBtn" class="more-btn" aria-label="Mer" aria-expanded="false">⋯</button>
     <div id="moreMenu" class="more-menu" hidden>
@@ -37,19 +30,34 @@
 </header>
 <main id="view"></main>
 <nav class="tabs" id="tabs">
-  <button data-tab="home" class="active"><span class="tab-ico" aria-hidden="true">🏠</span><span>Hjem</span></button>
-  <button data-tab="week"><span class="tab-ico" aria-hidden="true">📅</span><span>Uke</span></button>
-  <button data-tab="school"><span class="tab-ico" aria-hidden="true">🎒</span><span>Skole</span></button>
-  <button data-tab="meals"><span class="tab-ico" aria-hidden="true">🍽️</span><span>Mat</span></button>
-  <button data-tab="myday"><span class="tab-ico" aria-hidden="true">🔒</span><span>Min dag</span></button>
+  <button data-tab="home" class="active">
+    <svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg>
+    <span>Hjem</span>
+  </button>
+  <button data-tab="week">
+    <svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+    <span>Uke</span>
+  </button>
+  <button data-tab="school">
+    <svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5V18c2 1.2 10 1.2 12 0V9.5"/><path d="M4 8.5 12 5l8 3.5-8 3.5-8-3.5z"/><path d="M12 12v3"/></svg>
+    <span>Skole</span>
+  </button>
+  <button data-tab="meals">
+    <svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17.5c0-4 3.1-7 7-7s7 3 7 7"/><path d="M5 19h14"/><path d="M9 10.5c0-3 1.2-6 3-6s3 3 3 6"/></svg>
+    <span>Mat</span>
+  </button>
+  <button data-tab="myday">
+    <svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="3.2"/><path d="M6.5 20v-1.2A5.5 5.5 0 0 1 12 13.5a5.5 5.5 0 0 1 5.5 5.3V20"/></svg>
+    <span>Min dag</span>
+  </button>
 </nav>
-<script src="/avatar.js?v=20261130c"></script>
-<script src="/shared/categories.js?v=20261130c"></script>
-<script src="/myday.js?v=20261130c"></script>
-<script src="/app.js?v=20261130c"></script>
+<script src="/avatar.js?v=20261130e"></script>
+<script src="/shared/categories.js?v=20261130e"></script>
+<script src="/myday.js?v=20261130e"></script>
+<script src="/app.js?v=20261130e"></script>
 <script>
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js?v=20261130c').catch(function () {});
+  navigator.serviceWorker.register('/sw.js?v=20261130e').catch(function () {});
 }
 </script>
 </body>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#FFF4E8">
+<meta name="theme-color" content="#F4EFE6">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,21 +13,23 @@
 <link rel="icon" href="/favicon.png">
 <title>Familie - logg inn</title>
 <style>
+  @font-face{font-family:Fraunces;src:url("/fonts/fraunces-latin-400-normal.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
   @font-face{font-family:Lexend;src:url("/fonts/lexend-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
   @font-face{font-family:Lexend;src:url("/fonts/lexend-700.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
-  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#FFF4E8;color:#1A1A1A;font:17px/1.4 Lexend,system-ui,sans-serif;padding:20px;box-sizing:border-box}
-  form{background:#fff;padding:28px;border-radius:28px;width:100%;max-width:360px;text-align:center;box-shadow:0 12px 40px rgba(26,26,26,.08)}
-  img{width:84px;height:84px;border-radius:20px}
-  h1{font-size:28px;margin:12px 0 18px;font-weight:700}
-  input{width:100%;box-sizing:border-box;font:inherit;padding:14px 16px;border-radius:16px;border:2px solid #E8D9C8;background:#fff;color:inherit;margin-bottom:12px}
-  button{width:100%;font:inherit;font-weight:700;padding:14px;border:0;border-radius:16px;background:#4f8cff;color:#fff;cursor:pointer}
-  .err{color:#e5484d;min-height:1.4em;margin-top:10px;font-size:15px}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#F4EFE6;color:#1C1814;font:17px/1.4 Lexend,system-ui,sans-serif;padding:20px;box-sizing:border-box}
+  form{background:transparent;padding:28px 8px;width:100%;max-width:360px;text-align:center}
+  img{display:none}
+  .kicker{font-size:11px;letter-spacing:0.32em;text-transform:uppercase;margin:0 0 8px}
+  h1{font-family:Fraunces, "Times New Roman", serif;font-size:48px;margin:0 0 24px;font-weight:400}
+  input{width:100%;box-sizing:border-box;font:inherit;padding:14px 16px;border-radius:8px;border:1px solid #D9C4B0;background:#fff;color:inherit;margin-bottom:12px}
+  button{width:100%;font:inherit;font-weight:500;padding:14px;border:0;border-radius:999px;background:#1C1814;color:#fff;cursor:pointer}
+  .err{color:#9C4A3C;min-height:1.4em;margin-top:10px;font-size:15px}
 </style>
 </head>
 <body>
 <form id="f">
-  <img src="/icons/icon-180.png" alt="">
-  <h1>Familie</h1>
+  <p class="kicker">Familie</p>
+  <h1>Logg inn</h1>
   <input type="password" name="password" placeholder="Familiepassord" autocomplete="current-password" autofocus required>
   <button>Logg inn</button>
   <div class="err" id="err"></div>
@@ -42,7 +44,7 @@ document.getElementById('f').onsubmit = async e => {
 </script>
 <script>
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js?v=20261130c').catch(function () {});
+  navigator.serviceWorker.register('/sw.js?v=20261130e').catch(function () {});
 }
 </script>
 </body>
