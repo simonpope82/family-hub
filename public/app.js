@@ -55,6 +55,14 @@ function dinnerTitle(ds, d) {
   if (saved && saved.dinner && !isExample(saved.dinner)) return saved.dinner;
   return dinnerFor(d).title;
 }
+// Godtlevert dinners are ordered and delivered on Mondays, so they show as bought
+// unless this slot is still "Velg i Godtlevert". A manual Ja/Ikke kjøpt tap still wins.
+function dinnerBought(ds, d) {
+  const plan = dinnerFor(d);
+  const saved = S.meals[ds];
+  if (saved && typeof saved.bought === 'boolean') return !!saved.bought;
+  return plan.kind === 'godtlevert' && !plan.choose;
+}
 const MON_NO_LONG = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
 function dinnerPhoto(plan) {
   const title = (plan && plan.title) || '';
@@ -213,7 +221,7 @@ async function home(v) {
   const plan = dinnerFor(day);
   const saved = S.meals[today];
   const title = dinnerTitle(today, day);
-  const bought = !!(saved && saved.bought);
+  const bought = dinnerBought(today, day);
   const photo = dinnerPhoto({ ...plan, title });
   const loc = (weather && weather.location && weather.location.name) || (S.settings.location && S.settings.location.name) || '';
   const wIcon = weather && !weather.error && weather.current ? (weather.current.icon || '') : '';
@@ -296,7 +304,7 @@ async function week(v) {
     const ds = ymd(d), ev = events.filter(e => e.date === ds), meal = S.meals[ds];
     return `<div class="day ${ds === S.today ? 'today' : ''}"><h3>${fmtDay(d)}</h3>
       ${ev.map(e => `<div class="ev" style="border-color:${e.color}" title="${esc(memberName(e.memberId))}">${e.start ? `<b>${e.start}</b> ` : ''}${esc(e.title.replace(/^EXAMPLE:\s*/i, ''))}<div class="small muted">${(e.memberIds && e.memberIds.length ? e.memberIds : [e.memberId]).map(id => member(id) ? avatarHtml(member(id), 20) : esc(memberName(id))).join(' ')}</div></div>`).join('') || '<div class="small muted">—</div>'}
-      ${(() => { const title = dinnerTitle(ds, d); return title ? `<div class="small" style="margin-top:6px">🍽️ ${esc(title)} ${meal && meal.bought ? "✅" : "🛒"}</div>` : ""; })()}</div>`;
+      ${(() => { const title = dinnerTitle(ds, d); return title ? `<div class="small" style="margin-top:6px">🍽️ ${esc(title)} ${dinnerBought(ds, d) ? "✅" : "🛒"}</div>` : ""; })()}</div>`;
   }).join('')}</div>
   ${Object.entries(S.schoolNotes?.[ymd(weekStart)] || {}).map(([mid, t]) => `<div class="card" style="margin-top:16px"><h2>📝 ${esc(memberName(mid))} — school notes & homework</h2><div style="white-space:pre-wrap">${esc(t)}</div></div>`).join('')}
   <div class="card" style="margin-top:16px"><h2>Manual events this week</h2>${events.filter(e => e.source === 'manual').map(eventRow).join('') || '<p class="muted">None.</p>'}</div>
@@ -404,7 +412,7 @@ async function meals(v) {
     const plan = dinnerFor(d);
     const saved = S.meals[ds];
     const title = dinnerTitle(ds, d);
-    const bought = !!(saved && saved.bought);
+    const bought = dinnerBought(ds, d);
     const isToday = ds === S.today;
     const dow = `${WD_NO_LONG[(d.getDay() + 6) % 7]}${isToday ? ' · i dag' : ''}`;
     const photo = dinnerPhoto({ ...plan, title });
