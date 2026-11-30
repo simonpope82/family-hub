@@ -90,7 +90,11 @@ async function main() {
       }));
       process.exit(0);
     } catch (err) {
-      console.log(JSON.stringify({ ok: false, error: redact(err) }));
+      console.log(JSON.stringify({
+        ok: false,
+        error: redact(err),
+        hint: 'See preceding verisure: http lines for status, header names and a redacted body prefix',
+      }));
       process.exit(2);
     }
   }

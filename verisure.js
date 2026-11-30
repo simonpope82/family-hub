@@ -224,16 +224,63 @@ function assertSafe(urlPath, body) {
   }
 }
 
+function traceHeaders() {
+  // My Pages web client (index-C0RzrD5Y.js) adds these on every r7() call via Ep().
+  const id = crypto.randomBytes(8).toString('hex');
+  return { LOGTRACE_ID: id, 'X-B3-TraceId': id, 'X-B3-SpanId': id };
+}
+
 function pageHeaders(host) {
   const origin = /mypages/i.test(host.origin) ? MYPAGES_ORIGIN : host.origin;
-  return {
+  return Object.assign({
     Accept: 'application/json',
     'Accept-Language': 'nb-NO,nb;q=0.9,en-US;q=0.8,en;q=0.7',
     'Accept-Encoding': 'gzip, deflate, br',
     'User-Agent': UA,
     Origin: origin,
     Referer: origin + '/',
-  };
+  }, traceHeaders());
+}
+
+function siblingHost(host) {
+  const origin = host && host.origin;
+  const m = String(origin || '').match(/^(https:\/\/[a-z0-9.-]+?)(0[12])(\.verisure\.com)$/i);
+  if (!m) return null;
+  const other = m[1] + (m[2] === '01' ? '02' : '01') + m[3];
+  if (other === origin) return null;
+  return HOSTS.find((h) => h.origin === other) || Object.assign({}, host, { origin: other });
+}
+
+const SAFE_HEADER_LOG = /^(content-type|server|cache-control|retry-after|x-iinfo|x-cdn|cf-ray|x-cache|x-request-id|x-amzn-requestid|x-amz-apigw-id|via|alt-svc)$/i;
+
+function redactText(text, max) {
+  let s = String(text || '');
+  s = s.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig, '[email]');
+  s = s.replace(/(Bearer\s+)[A-Za-z0-9._\-]+/ig, '$1[redacted]');
+  s = s.replace(/("(?:token|accessToken|refreshToken|session|cookie|password|stepUpToken|authorization)"\s*:\s*")[^"]+"/ig, '$1[redacted]"');
+  s = s.replace(/\b[A-Fa-f0-9]{32,}\b/g, '[hex]');
+  if (max && s.length > max) s = s.slice(0, max) + '…';
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function logHttpError(host, urlPath, status, headers, text) {
+  const names = [];
+  const safe = [];
+  const raw = headers || {};
+  const entries = typeof raw.entries === 'function' ? [...raw.entries()] : Object.entries(raw);
+  for (const [k, v] of entries) {
+    names.push(k);
+    if (SAFE_HEADER_LOG.test(k)) {
+      const val = Array.isArray(v) ? v.join(',') : String(v);
+      safe.push(k + '=' + val.slice(0, 80));
+    }
+  }
+  logInfo(
+    'http ' + String(status) + ' ' + (host && host.origin || '') + ' ' + String(urlPath || '').split('?')[0]
+    + ' headers=[' + names.sort().join(',') + ']'
+    + (safe.length ? ' ' + safe.join(' ') : '')
+    + ' body=' + (redactText(text, 500) || '(empty)')
+  );
 }
 
 function headerVal(headers, name) {
@@ -318,16 +365,30 @@ async function http(host, urlPath, opts) {
     throw new Error('verisure-http ' + msg.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig, '[email]').slice(0, 180));
   }
   const text = await decodeHttpBody(result.res.headers, result.raw);
+  const status = result.res.statusCode;
+  if (status >= 400) logHttpError(host, urlPath, status, result.res.headers, text);
   // Shape a headers object that parseCookies already understands.
   const res = {
-    status: result.res.statusCode,
+    status,
     headers: {
       getSetCookie: () => result.res.headers['set-cookie'] || [],
       get: (name) => headerVal(result.res.headers, name),
       raw: () => result.res.headers,
     },
   };
-  return { res, text, status: result.res.statusCode, host, headers: result.res.headers };
+  return { res, text, status, host, headers: result.res.headers };
+}
+
+// Official My Pages client (nxe) retries 404/502/503/504 on the paired failover host.
+async function httpOrFailover(host, urlPath, opts) {
+  const first = await http(host, urlPath, opts);
+  if (![404, 502, 503, 504].includes(first.status)) return first;
+  const sib = siblingHost(host);
+  if (!sib) return first;
+  logInfo('failover after ' + first.status + ' from ' + host.origin + ' to ' + sib.origin + ' ' + String(urlPath).split('?')[0]);
+  const second = await http(sib, urlPath, opts);
+  if (second.status < 400) mem.host = sib.origin;
+  return second;
 }
 
 function passwordForLogin() {
@@ -452,8 +513,9 @@ async function loginStep(host, withTrust) {
     ? cookieHeader(mem.cookies, (k) => /vs-trust/i.test(k))
     : '';
   if (cookie) headers.Cookie = cookie;
-  const { res, text, status } = await http(host, '/auth/login', {
-    headers: Object.assign({ Origin: 'https://mypages.verisure.com', Accept: 'application/json' }, headers),
+  // The My Pages login app calls POST /auth/login?mode=short for a normal email/password sign-in.
+  const { res, text, status } = await httpOrFailover(host, '/auth/login?mode=short', {
+    headers: Object.assign({ Accept: 'application/json' }, headers),
     body: undefined,
   });
   mem.cookies = parseCookies(res, mem.cookies);
@@ -574,9 +636,11 @@ async function startMfa() {
     let lastMfaErr = '';
     for (const type of ['phone', 'email']) {
       try {
-        const { res, text, status } = await http(host, `/auth/mfa?type=${type}`, {
+        const { res, text, status } = await httpOrFailover(host, `/auth/mfa?type=${type}`, {
           headers: {
             APPLICATION_ID: host.appAuth,
+            Accept: 'application/json',
+            'Content-Type': 'application/x-www-form-urlencoded',
             Cookie: cookieHeader(mem.cookies),
           },
           body: '',
@@ -623,7 +687,7 @@ async function verifyMfa(code) {
   // The SMS is bound to this host and cookie jar. Never fail over to m-api / automation.
   logInfo('mfa verify host=' + host.origin + ' cookies=' + cookieNames(mem.cookies) + ' stepup=' + hasStepUp(mem.cookies));
 
-  const { res, text, status, headers } = await http(host, '/auth/mfa/validate', {
+  const { res, text, status, headers } = await httpOrFailover(host, '/auth/mfa/validate', {
     headers: {
       APPLICATION_ID: host.appAuth,
       Accept: 'application/json',
@@ -639,7 +703,7 @@ async function verifyMfa(code) {
     throw Object.assign(new Error(detail), { status: 502 });
   }
 
-  const trust = await http(host, '/auth/trust', {
+  const trust = await httpOrFailover(host, '/auth/trust', {
     headers: {
       APPLICATION_ID: host.appAuth,
       Accept: 'application/json',
